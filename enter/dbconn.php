@@ -1,15 +1,11 @@
 <?php
-$host = "127.0.0.1";
-$username = "store_app";
-$password = "Store2026!";
-$database = "store";
-$port = 3310;
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
-$conn = new mysqli($host, $username, $password, $database, $port);
+$servername = "localhost";                
+$username   = "u381839678_SJE_app";
+$password   = "@SJEapp2026!";
+$dbname     = "u381839678_sje";
 
-if ($conn->connect_error) {
-    die("Database connection failed: " . $conn->connect_error);
-}
-
+$conn = new mysqli($servername, $username, $password, $dbname);
 $conn->set_charset("utf8mb4");
 ?>

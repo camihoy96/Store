@@ -165,11 +165,19 @@ $items = json_decode($row['items'], true);
   <div class="receipt">
    <!-- Header -->
 <div class="center">
-  <?php if (!empty($siteLogo) && file_exists(__DIR__ . '/../' . ltrim($siteLogo, '/'))): ?>
-    <img src="/Store/<?= htmlspecialchars(ltrim($siteLogo, '/')) ?>" alt="Logo" class="logo-img">
-  <?php else: ?>
-    <img src="../image/logo.png" alt="Logo" class="logo-img">
-  <?php endif; ?>
+  <?php
+    $logoPath = !empty($siteLogo)
+        ? '../' . ltrim($siteLogo, '/')
+        : '../image/logo.png';
+
+    $logoFile = __DIR__ . '/' . $logoPath;
+
+    if (empty($siteLogo) || !file_exists($logoFile)) {
+        $logoPath = '../image/logo.png';
+    }
+  ?>
+
+  <img src="<?= htmlspecialchars($logoPath) ?>" alt="Logo" class="logo-img">
 
   <div class="brand"><?= htmlspecialchars($businessName) ?></div>
 

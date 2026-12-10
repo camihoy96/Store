@@ -7,6 +7,16 @@ session_start();
 <head>
     <meta charset="UTF-8">
     <title>Access Denied</title>
+    
+<!-- ===== FAVICON ===== -->
+<link rel="icon" type="image/png" sizes="96x96" href="/image/favicon/favicon-96x96.png?v=3">
+<link rel="icon" type="image/svg+xml" href="/image/favicon/favicon.svg?v=3">
+<link rel="shortcut icon" href="/image/favicon/favicon.svg?v=3">
+<link rel="apple-touch-icon" sizes="180x180" href="/image/favicon/apple-touch-icon.png?v=3">
+<link rel="manifest" href="/image/favicon/site.webmanifest">
+<meta name="msapplication-TileColor" content="#ff8800">
+<meta name="theme-color" content="#111318">
+<!-- ===== END FAVICON ===== -->
     <style>
         body {
             background-color: #f8d7da;

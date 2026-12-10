@@ -1,6 +1,18 @@
 <?php
 $pageTitle = 'Dashboard';
-require_once __DIR__ . '/include/admin_header.php';
+require_once __DIR__ . '/../include/admin_header.php';
+
+// ─── FETCH SYSTEM SETTINGS (Aligns with home.php) ──────────────────────────────
+$systemSettings = [];
+$settingsRes = $conn->query("SELECT setting_key, setting_value FROM system_settings");
+if ($settingsRes) {
+    while ($row = $settingsRes->fetch_assoc()) {
+        $systemSettings[$row['setting_key']] = $row['setting_value'];
+    }
+}
+// Use settings values, fallback to 20 if not set
+$lowStockThresholdPieces = (int)($systemSettings['low_stock_threshold_pieces'] ?? 20);
+$lowStockThresholdKg     = (float)($systemSettings['low_stock_threshold_kg'] ?? 20.0);
 
 // ─── QUERIES ──────────────────────────────────────────────────────────────────
 $inventorySummary = $conn->query("
@@ -10,9 +22,8 @@ $inventorySummary = $conn->query("
            COALESCE(SUM(price * IF(measurement_type='kg', kg, pieces)), 0) as total_inventory_value
     FROM products
 ")->fetch_assoc();
-$lowStockThresholdPieces = 20;
-$lowStockThresholdKg     = 20.0;
 
+// Now uses the dynamic variables from settings instead of hardcoded '20'
 $lowStockQuery = $conn->query("
     SELECT id, name, measurement_type, pieces, kg
     FROM products
@@ -33,12 +44,15 @@ $recentTransactions = $conn->query("
 
 $todaySales = $conn->query("
     SELECT COALESCE(SUM(total),0) as today_total, COUNT(*) as today_count
-    FROM transactions WHERE date = CURDATE()
+    FROM transactions
+    WHERE date = CURDATE() AND (status IS NULL OR status != 'voided')
 ")->fetch_assoc();
 
 $yesterdaySales = $conn->query("
     SELECT COALESCE(SUM(total),0) as yesterday_total
-    FROM transactions WHERE date = DATE_SUB(CURDATE(),INTERVAL 1 DAY)
+    FROM transactions
+    WHERE date = DATE_SUB(CURDATE(),INTERVAL 1 DAY)
+      AND (status IS NULL OR status != 'voided')
 ")->fetch_assoc();
 
 $dailySales = $conn->query("
@@ -52,11 +66,42 @@ $monthlySales = $conn->query("
     GROUP BY DATE_FORMAT(date,'%Y-%m') ORDER BY DATE_FORMAT(date,'%Y-%m')
 ");
 
-$dailyLabels=[];$dailyData=[];
-while($r=$dailySales->fetch_assoc()){ $dailyLabels[]=date('D M j',strtotime($r['day'])); $dailyData[]=(float)$r['total']; }
-$monthlyLabels=[];$monthlyData=[];
-while($r=$monthlySales->fetch_assoc()){ $monthlyLabels[]=date('M Y',strtotime($r['month'].'-01')); $monthlyData[]=(float)$r['total']; }
+// ── Monthly profit map ──
+$monthlyProfitMap = [];
+$mpRes = $conn->query("
+    SELECT DATE_FORMAT(date,'%Y-%m') as month, items
+    FROM transactions
+    WHERE date >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH)
+      AND (status IS NULL OR status != 'voided')
+");
+while ($m = $mpRes->fetch_assoc()) {
+    $k = $m['month'];
+    if (!isset($monthlyProfitMap[$k])) $monthlyProfitMap[$k] = 0;
+    $p = computeProfit($m['items'] ?? '[]');
+    if ($p['has_cogs']) $monthlyProfitMap[$k] += $p['profit'];
+}
 
+// ── Daily sales chart data ──
+$dailyLabels = []; $dailyData = [];
+while ($r = $dailySales->fetch_assoc()) {
+    $dailyLabels[] = date('D M j', strtotime($r['day']));
+    $dailyData[]   = (float)$r['total'];
+}
+
+// ── Monthly sales chart data ──
+$monthlyLabels = []; $monthlyData = [];
+while ($r = $monthlySales->fetch_assoc()) {
+    $monthlyLabels[] = date('M Y', strtotime($r['month'].'-01'));
+    $monthlyData[]   = (float)$r['total'];
+}
+
+// ── Build profit array aligned to $monthlyLabels ──
+$monthlyProfitData = [];
+foreach ($monthlyLabels as $label) {
+    $ts  = strtotime($label);
+    $key = date('Y-m', $ts);
+    $monthlyProfitData[] = (float)($monthlyProfitMap[$key] ?? 0);
+}
 $expiringCount = $conn->query("
     SELECT COUNT(*) as count FROM products
     WHERE expiry_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 6 MONTH)
@@ -86,6 +131,44 @@ function formatTimeRemaining($days, $months) {
 // Donut data: low-stock vs ok
 $totalProducts  = (int)$inventorySummary['total_products'];
 $healthyProducts = max(0, $totalProducts - $lowStockCount);
+
+// ─── TODAY'S CAPITAL / PROFIT ─────────────────────────────────────────────
+$todayCapital = 0; $todayProfit = 0; $todayProfitRevenue = 0;
+$todayProfitTxns = 0; $todayNoCogsTxns = 0;
+$todayItemsRes = $conn->query("
+    SELECT items FROM transactions
+    WHERE date = CURDATE() AND (status IS NULL OR status != 'voided')
+");
+while ($t = $todayItemsRes->fetch_assoc()) {
+    $p = computeProfit($t['items'] ?? '[]');
+    if ($p['has_cogs']) {
+        $todayCapital       += $p['capital'];
+        $todayProfit        += $p['profit'];
+        $todayProfitRevenue += $p['revenue'];
+        $todayProfitTxns++;
+    } else {
+        $todayNoCogsTxns++;
+    }
+}
+
+// ─── LAST 12 MONTHS: CAPITAL / PROFIT ─────────────────────────────────────
+$annualCapital = 0; $annualProfit = 0;
+$annualProfitTxns = 0; $annualNoCogsTxns = 0;
+$annualItemsRes = $conn->query("
+    SELECT items FROM transactions
+    WHERE date >= DATE_SUB(CURDATE(), INTERVAL 12 MONTH)
+      AND (status IS NULL OR status != 'voided')
+");
+while ($t = $annualItemsRes->fetch_assoc()) {
+    $p = computeProfit($t['items'] ?? '[]');
+    if ($p['has_cogs']) {
+        $annualCapital += $p['capital'];
+        $annualProfit  += $p['profit'];
+        $annualProfitTxns++;
+    } else {
+        $annualNoCogsTxns++;
+    }
+}
 ?>
 
 <style>
@@ -351,11 +434,72 @@ $healthyProducts = max(0, $totalProducts - $lowStockCount);
 .alert-list li:last-child { border-bottom: none; }
 .alert-list li:hover { background: rgba(255,255,255,0.02); }
 .alert-list li .al-name { color: var(--text); font-weight: 500; }
-</style>
+/* ═══════════════════════════════════ RESPONSIVE DESIGN (Mobile & Tablet) */
+@media (max-width: 768px) {
+  /* Hero Section */
+  .page-hero { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .hero-left h2 { font-size: 18px; }
+  
+  /* KPI Grid: 2 columns on tablets */
+  .kpi-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  
+  /* Panels: Tighter padding */
+  .panel-header { padding: 12px 14px; }
+  .panel-body { padding: 14px; }
+  
+  /* Charts: Slightly shorter to save vertical space */
+  .chart-box { height: 180px; }
+  
+  /* Inventory Stats */
+  .inv-stat-grid { gap: 8px; }
+  .inv-stat { padding: 10px; }
+  .inv-stat .is-val { font-size: 14px; }
+}
 
+@media (max-width: 480px) {
+  /* KPI Grid: 1 column on small phones to prevent squishing */
+  .kpi-grid { grid-template-columns: 1fr; }
+  
+  /* KPI Cards: Compact sizing */
+  .kpi-val { font-size: 22px; }
+  .kpi-icon { width: 36px; height: 36px; font-size: 16px; }
+  .kpi-card { padding: 14px; }
+  
+  /* Panel Headers: Stack title and button on mobile */
+  .panel-header { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .panel-header .btn { width: 100%; justify-content: center; margin-top: 4px; }
+  
+  /* Charts: Compact height */
+  .chart-box { height: 160px; }
+  
+  /* Tables: Tighter cells */
+  .data-table thead th, 
+  .data-table tbody td { padding: 8px 10px; font-size: 10px; }
+  
+  /* List Items: Prevent overlap on tiny screens */
+  .stock-item, .expiry-item { flex-wrap: wrap; gap: 6px; }
+  .stock-item .si-qty { min-width: auto; text-align: left; width: 100%; margin-top: 4px; }
+  
+  /* Modal: Mobile-optimized */
+  .modal-box { 
+    width: 95%; 
+    max-height: 90vh; 
+    position: fixed !important; /* Prevent drag issues on mobile */
+    top: 5vh !important; 
+    left: 2.5% !important; 
+    margin: 0 !important;
+  }
+  .modal-hdr { padding: 12px 14px; cursor: default; }
+  .modal-hdr:active { cursor: default; }
+  .modal-body { padding: 14px; }
+  .alert-cols { grid-template-columns: 1fr; }
+  
+  /* Fix grid-3b span issue on mobile */
+  .grid-3b > .panel:first-child { grid-column: span 1 !important; }
+}
+</style>
 <!-- ═══════════════════════════════════ MAIN -->
 <div class="main" id="mainContent">
-
   <!-- Page Hero -->
   <div class="page-hero">
     <div class="hero-left">
@@ -389,7 +533,7 @@ $healthyProducts = max(0, $totalProducts - $lowStockCount);
 </div>
     </div>
 
-    <div class="kpi-card accent-green">
+        <div class="kpi-card accent-green">
       <div class="kpi-top">
         <div class="kpi-icon green">💰</div>
         <div class="kpi-trend <?= $trendUp?'up':'down' ?>"><?= $trendUp?'▲':'▼' ?> <?= abs($trendPct) ?>% vs yesterday</div>
@@ -397,6 +541,32 @@ $healthyProducts = max(0, $totalProducts - $lowStockCount);
       <div class="kpi-val green">₱<?= number_format($todayTotal,2) ?></div>
       <div class="kpi-label">Today's Sales</div>
       <div class="kpi-sub">Total stock value ₱<?= number_format((float)($inventorySummary['total_inventory_value'] ?? 0), 2) ?></div>
+    </div>
+
+    <!-- TODAY: CAPITAL -->
+    <div class="kpi-card accent-blue">
+      <div class="kpi-top">
+        <div class="kpi-icon blue">🧾</div>
+        <div class="kpi-trend flat"><?= $todayProfitTxns ?> of <?= $todayProfitTxns + $todayNoCogsTxns ?> txns costed</div>
+      </div>
+      <div class="kpi-val blue">₱<?= number_format($todayCapital, 2) ?></div>
+      <div class="kpi-label">Today's Capital</div>
+      <div class="kpi-sub">
+        <?php if ($todayNoCogsTxns > 0): ?><?= $todayNoCogsTxns ?> txn(s) missing COGS — excluded<?php else: ?>All today's transactions have cost data<?php endif; ?>
+      </div>
+    </div>
+
+    <!-- TODAY: PROFIT -->
+    <div class="kpi-card accent-green" style="border-color: var(--green);">
+      <div class="kpi-top">
+        <div class="kpi-icon green">📈</div>
+        <?php if ($todayCapital > 0): ?><div class="kpi-trend up"><?= round(($todayProfit / $todayCapital) * 100, 1) ?>% margin</div><?php else: ?><div class="kpi-trend flat">no cost basis</div><?php endif; ?>
+      </div>
+      <div class="kpi-val green" style="font-size: 28px;">₱<?= number_format($todayProfit, 2) ?></div>
+      <div class="kpi-label">Today's Profit</div>
+      <div class="kpi-sub">
+        <?php if ($todayCapital > 0): ?>Revenue ₱<?= number_format($todayProfitRevenue, 2) ?> − Capital ₱<?= number_format($todayCapital, 2) ?><?php else: ?>Add COGS to today's items to see profit<?php endif; ?>
+      </div>
     </div>
 
     <div class="kpi-card accent-blue">
@@ -407,6 +577,32 @@ $healthyProducts = max(0, $totalProducts - $lowStockCount);
       <div class="kpi-val blue">₱<?= number_format(array_sum($monthlyData),2) ?></div>
       <div class="kpi-label">Total Sales (Annual)</div>
       <div class="kpi-sub"><?= count($monthlyData) ?> months of data</div>
+    </div>
+
+    <!-- ANNUAL: CAPITAL -->
+    <div class="kpi-card accent-blue">
+      <div class="kpi-top">
+        <div class="kpi-icon blue">🧾</div>
+        <div class="kpi-trend flat"><?= $annualProfitTxns ?> of <?= $annualProfitTxns + $annualNoCogsTxns ?> txns costed</div>
+      </div>
+      <div class="kpi-val blue">₱<?= number_format($annualCapital, 2) ?></div>
+      <div class="kpi-label">Annual Capital</div>
+      <div class="kpi-sub">
+        <?php if ($annualNoCogsTxns > 0): ?><?= $annualNoCogsTxns ?> txn(s) missing COGS — excluded<?php else: ?>All costed transactions included<?php endif; ?>
+      </div>
+    </div>
+
+    <!-- ANNUAL: PROFIT -->
+    <div class="kpi-card accent-green" style="border-color: var(--green);">
+      <div class="kpi-top">
+        <div class="kpi-icon green">💎</div>
+        <?php if ($annualCapital > 0): ?><div class="kpi-trend up"><?= round(($annualProfit / $annualCapital) * 100, 1) ?>% margin</div><?php else: ?><div class="kpi-trend flat">no cost basis</div><?php endif; ?>
+      </div>
+      <div class="kpi-val green" style="font-size: 28px;">₱<?= number_format($annualProfit, 2) ?></div>
+      <div class="kpi-label">Annual Profit</div>
+      <div class="kpi-sub">
+        <?php if ($annualCapital > 0): ?>Revenue − Capital over 12 months<?php else: ?>Add COGS to items to see profit<?php endif; ?>
+      </div>
     </div>
 
     <?php if($lowStockCount>0): ?>
@@ -483,7 +679,7 @@ $healthyProducts = max(0, $totalProducts - $lowStockCount);
           <div class="pt-dot orange"></div>
           Recent Transactions
         </div>
-        <a href="record/record.php" class="btn btn-orange">View All →</a>
+        <a href="/../record/record.php" class="btn btn-orange">View All →</a>
       </div>
       <div class="panel-body no-pad">
         <div class="data-table-wrap">
@@ -521,7 +717,7 @@ $healthyProducts = max(0, $totalProducts - $lowStockCount);
               <span class="badge badge-danger" style="margin-left:4px;"><?= $lowStockCount ?></span>
             <?php endif; ?>
           </div>
-          <a href="product/product.php?filter=low" class="btn btn-red">View All</a>
+          <a href="/../product/product.php?filter=low" class="btn btn-red">View All</a>
         </div>
         <div class="panel-body" style="padding:12px 18px;">
           <?php if($lowStockCount>0):
@@ -557,7 +753,7 @@ $healthyProducts = max(0, $totalProducts - $lowStockCount);
             Expiring Products
             <span class="badge badge-warning" style="margin-left:4px;"><?= $expiringCount ?></span>
           </div>
-          <a href="product/product.php?filter=expiry" class="btn btn-dark">View All</a>
+          <a href="/../product/product.php?filter=expiry" class="btn btn-dark">View All</a>
         </div>
         <div class="panel-body" style="padding:12px 18px;">
           <?php
@@ -849,11 +1045,27 @@ new Chart(document.getElementById('monthlySalesChart'),{
       pointRadius:4,
       pointHoverRadius:6,
       tension:0.4
+    },
+    {
+      label:'Monthly Profit',
+      data:<?= json_encode($monthlyProfitData ?? []) ?>,
+      fill:false,
+      borderColor:'rgba(255,204,0,1)',
+      pointBackgroundColor:'rgba(255,204,0,1)',
+      pointBorderColor:'#f5f7fc',
+      pointBorderWidth:2,
+      pointRadius:3,
+      pointHoverRadius:5,
+      borderDash:[4,4],
+      tension:0.4
     }]
   },
   options:{
     maintainAspectRatio:false,
-    plugins:{ legend:{display:false}, tooltip:tooltipDefaults },
+    plugins:{ 
+      legend:{ display:true, labels:{ color:'#ffffff', font:{size:11}, usePointStyle:true, boxWidth:10 } }, 
+      tooltip:tooltipDefaults 
+    },
     scales:{
       x:{ grid:{display:false}, ticks:{color:'#ffffff',font:{size:10}} },
       y:{ beginAtZero:true, grid:{color:'rgba(255, 255, 255, 0.29)'}, ticks:{color:'#ffffff',font:{size:10},callback:v=>v>=1000?'₱'+(v/1000).toFixed(0)+'k':'₱'+v} }
@@ -888,4 +1100,4 @@ new Chart(document.getElementById('stockDonut'),{
 });
 </script>
 
-<?php require_once __DIR__ . '/include/admin_footer.php'; ?>
+<?php require_once __DIR__ . '../include/admin_footer.php'; ?>

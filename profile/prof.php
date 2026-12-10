@@ -218,6 +218,85 @@ $user = $stmt->get_result()->fetch_assoc(); $stmt->close();
   .info-grid { grid-template-columns: 1fr 1fr; }
   .profile-card-header { flex-direction: column; text-align: center; }
 }
+/* ══════════════════════════════════════════════════════════════════════
+   📱 MOBILE RESPONSIVE ARCHITECTURE (Max 768px)
+   ══════════════════════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+    /* 1. Lock the main viewport to prevent body-level scrolling */
+    html, body {
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        overflow: hidden !important;
+    }
+
+    /* 2. Ensure the main wrapper takes up the exact remaining space */
+    .main-wrap {
+        flex: 1 !important;
+        overflow: hidden !important;
+        height: 100% !important;
+        display: flex !important;
+        flex-direction: column !important; /* Stack order panel and menu panel vertically */
+    }
+
+    /* 3. Order Panel (Cart) - Limit height so the menu is still visible */
+    .order-panel {
+        flex-shrink: 0 !important;
+        max-height: 40dvh !important; 
+        border-right: none !important;
+        border-bottom: 2px solid #888 !important;
+        overflow: hidden !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+    
+    /* Allow the items list inside the order panel to scroll independently */
+    .order-items {
+        flex: 1 !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch !important; /* Smooth iOS scrolling */
+        min-height: 0 !important; /* CRITICAL: Allows flex child to shrink and scroll */
+    }
+
+    /* 4. Menu Panel - Takes the rest of the screen */
+    .menu-panel {
+        flex: 1 !important;
+        overflow: hidden !important;
+        display: flex !important;
+        flex-direction: column !important;
+        min-height: 0 !important; /* CRITICAL: Prevents flex child from expanding infinitely */
+    }
+
+    /* 5. Menu Grid - THIS IS WHAT SCROLLS */
+    .menu-grid {
+        flex: 1 !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        min-height: 0 !important; /* CRITICAL: Forces the grid to respect the parent height */
+        align-content: start !important;
+        padding-bottom: 20px !important; /* Extra space at the bottom for easier scrolling */
+    }
+
+    /* 6. Hide Custom Product Strip on mobile to save crucial screen space */
+    .custom-strip {
+        display: none !important; 
+    }
+
+    /* 7. Top Bar & Status Bar Adjustments */
+    .top-bar { height: 48px !important; padding: 0 6px !important; }
+    .logo-block .sub { display: none !important; }
+    .top-bar > div[style*="margin-left:45px"] { display: none !important; } /* Hide address */
+    
+    .status-bar {
+        height: 24px !important;
+        font-size: 9px !important;
+        padding: 0 8px !important;
+        overflow-x: auto !important;
+        white-space: nowrap !important;
+        gap: 10px !important;
+    }
+    .status-bar span { padding-right: 10px !important; }
+    .status-bar span:nth-child(n+5) { display: none !important; } /* Hide keyboard hints */
+}
 </style>
 
 <!-- MAIN -->

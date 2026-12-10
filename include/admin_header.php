@@ -6,9 +6,8 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 require_once __DIR__ . '/../dbconn.php';
-
 if (!isset($_SESSION['loggedin']) || $_SESSION['user_type'] !== 'admin') {
-    header("Location: access_denied.php"); exit();
+    header("Location: /access_denied.php"); exit(); 
 }
 date_default_timezone_set('Asia/Manila');
 
@@ -33,26 +32,6 @@ $logoPillBgColor = $systemSettings['logo_pill_bg_color'] ?? '#ff8800';
 $logoPillTextColor = $systemSettings['logo_pill_text_color'] ?? '#ffffff';
 // Page title - can be overridden before including this file
 $pageTitle = $pageTitle ?? 'Dashboard';
-
-// Determine the correct base path for assets based on current file location
-// Get the current script path relative to the root
-$scriptPath = $_SERVER['SCRIPT_NAME'];
-// Remove the filename to get the directory path
-$scriptDir = dirname($scriptPath);
-// Count how many levels deep we are from the root
-$depth = substr_count(trim($scriptDir, '/'), '/');
-// Build the relative path to root
-$relativePath = str_repeat('../', $depth);
-// If we're at root level, use empty string
-if ($depth === 0) {
-    $relativePath = '';
-}
-
-// For logo path - use absolute path from root
-$logoFullPath = !empty($logoPath) ? '/Store/' . $logoPath : '';
-
-// For other assets (CSS, JS) - use relative path
-$assetPath = $relativePath;
 
 // Determine active page for highlighting
 $currentPage = basename($_SERVER['SCRIPT_NAME']);
@@ -92,10 +71,34 @@ function isActive($pageId) {
 // Helper function to check if a page is the current page
 function isCurrentPage($href) {
     $currentUrl = $_SERVER['REQUEST_URI'];
-    // Remove query string
     $currentPath = strtok($currentUrl, '?');
-    // Check if the href matches the current path
-    return $currentPath === $href || $currentPath === '/Store' . $href;
+    return $currentPath === $href;
+}
+
+/**
+ * Compute per-transaction profit from the items JSON.
+ */
+function computeProfit($itemsJson) {
+    $items = json_decode($itemsJson ?: '[]', true);
+    if (!is_array($items)) {
+        return ['revenue' => 0, 'capital' => 0, 'profit' => 0, 'has_cogs' => false];
+    }
+    $revenue = 0; $capital = 0; $hasCogs = false;
+    foreach ($items as $it) {
+        if (($it['status'] ?? '') === 'voided') continue;
+        $qty   = (float)($it['qty']   ?? 0);
+        $price = (float)($it['price'] ?? 0);
+        $cogs  = (float)($it['cogs']  ?? 0);
+        $revenue += $qty * $price;
+        $capital += $cogs;
+        if (array_key_exists('cogs', $it) && $cogs > 0) $hasCogs = true;
+    }
+    return [
+        'revenue'  => round($revenue, 2),
+        'capital'  => round($capital, 2),
+        'profit'   => $hasCogs ? round($revenue - $capital, 2) : 0,
+        'has_cogs' => $hasCogs,
+    ];
 }
 ?>
 <!DOCTYPE html>
@@ -103,27 +106,20 @@ function isCurrentPage($href) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title><?= htmlspecialchars($pageTitle) ?> –St4nger POS</title>
+<title><?= htmlspecialchars($pageTitle) ?> – SJE Rice Trading</title>
 
 <!-- ===== FAVICON ===== -->
-<!-- Using absolute paths with leading slash for root-relative URLs -->
-<!-- This ensures it works from any subdirectory: /, /admin/, /record/, /product/ etc. -->
-<link rel="icon" type="image/png" sizes="32x32" href="/Store/image/favicon/favicon-32x32.png">
-<link rel="icon" type="image/png" sizes="16x16" href="/Store/image/favicon/favicon-16x16.png">
-<link rel="apple-touch-icon" href="/Store/image/favicon/apple-touch-icon.png">
-<link rel="shortcut icon" href="/Store/image/favicon/favicon.ico">
-<!-- For Android Chrome -->
-<link rel="icon" type="image/png" sizes="192x192" href="/Store/image/favicon/android-chrome-192x192.png">
-<link rel="icon" type="image/png" sizes="512x512" href="/Store/image/favicon/android-chrome-512x512.png">
-<!-- Web App Manifest (if you have one) -->
-<link rel="manifest" href="/Store/image/favicon/site.webmanifest">
+<link rel="icon" type="image/png" sizes="96x96" href="/image/favicon/favicon-96x96.png?v=3">
+<link rel="icon" type="image/svg+xml" href="/image/favicon/favicon.svg?v=3">
+<link rel="shortcut icon" href="/image/favicon/favicon.svg?v=3">
+<link rel="apple-touch-icon" sizes="180x180" href="/image/favicon/apple-touch-icon.png?v=3">
+<link rel="manifest" href="/image/favicon/site.webmanifest">
 <meta name="msapplication-TileColor" content="#ff8800">
 <meta name="theme-color" content="#111318">
 <!-- ===== END FAVICON ===== -->
-
-<link rel="stylesheet" href="<?= $assetPath ?>css/bootstrap-icons.css">
-<script src="/Store/js/chart.js"></script>
-<script src="<?= $assetPath ?>js/sweetalert2.all.min.js"></script>
+<link rel="stylesheet" href="/css/bootstrap-icons.css">
+<script src="/js/chart.js"></script>
+<script src="/js/sweetalert2.all.min.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
 :root {
@@ -198,13 +194,60 @@ body {
 }
 
 .logo-pill .logo-img {
-   height: 60px;
+  max-height: 36px;
   width: auto;
-  max-width: 120px;
   display: block;
   border-radius: 3px;
   flex-shrink: 0;
   object-fit: contain;
+}
+
+/* ═══════════════════════════════════ RESPONSIVE DESIGN (Mobile & Tablet) */
+@media (max-width: 1024px) {
+  .tb-clock, .top-bar > div[style*="margin-left"] { display: none; }
+}
+@media (max-width: 768px) {
+  .top-bar { 
+    padding: 0 10px; 
+    gap: 6px; 
+  }
+  .tb-title { display: none !important; }
+  .tb-divider { display: none; }
+  .logo-pill { padding: 4px 8px; gap: 6px; min-height: 36px; }
+  .logo-pill .lp-name { font-size: 11px; }
+  .logo-pill .lp-sub { display: none; }
+  .logo-pill .logo-img { max-height: 28px; }
+  .tb-icon { width: 30px; height: 30px; }
+  .tb-icon img { width: 18px; height: 18px; }
+  .menu-btn { width: 30px; height: 30px; font-size: 14px; }
+  .tb-icon[href*="item_reserve.php"] { display: none; }
+  .tb-icon[href*="prof.php"] { display: none; }
+  .sidebar {
+    width: 260px;
+    height: 100vh;
+    top: 0;
+    left: 0;
+    z-index: 1002;
+    box-shadow: 4px 0 30px rgba(0,0,0,0.7);
+  }
+  .sidebar-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    z-index: 1001;
+    backdrop-filter: blur(2px);
+  }
+  .sidebar-backdrop.show { display: block; }
+  .main { margin-top: 52px; padding: 12px; }
+  .logout-modal { width: 92%; padding: 20px; }
+  .logout-modal .lm-btns { flex-direction: column; }
+}
+
+@media (max-width: 480px) {
+  .tb-icon { width: 30px; height: 30px; }
+  .tb-icon img { width: 18px; height: 18px; }
+  .menu-btn { width: 30px; height: 30px; font-size: 14px; }
 }
 
 .logo-pill .logo-text {
@@ -254,7 +297,6 @@ body {
   box-shadow: 0 0 5px var(--red);
 }
 
-/* Active top bar icon */
 .tb-icon.active {
   background: #78f701;
   border-color: var(--orange);
@@ -306,7 +348,6 @@ body {
 }
 .sb-sub a:hover { background: rgba(255,136,0,0.08); color: var(--orange-lt); border-left-color: var(--orange); }
 
-/* Active sidebar link */
 .sb-sub a.active {
   background: rgba(255,136,0,0.12);
   color: var(--orange-lt);
@@ -336,7 +377,6 @@ body {
 
 .footer { text-align: center; padding: 7px; background: #0a0d14; color: var(--text3); font-size: 10px; border-top: 1px solid var(--border); }
 
-/* Disabled link styles */
 .tb-icon.disabled {
   opacity: 0.6;
   cursor: default;
@@ -357,17 +397,13 @@ body {
   color: var(--text3);
   border-left-color: transparent;
 }
-/* Top icon image styling */
 .tb-icon img {
   width: 22px;
   height: 22px;
   object-fit: contain;
   transition: filter 0.15s;
 }
-.tb-icon:hover img {
-}
-.tb-icon.active img {
-}
+
 /* ═══════════════════════════════════ LOGOUT MODAL ═══════════════════════════════════ */
 .modal-overlay {
   position: fixed;
@@ -479,7 +515,7 @@ body {
   background: linear-gradient(135deg, #ff4444, #cc0000);
   color: white;
 }
-/* Sidebar icon styling */
+
 .sb-group-btn .sb-ico img {
   width: 20px;
   height: 20px;
@@ -518,65 +554,13 @@ body {
 </style>
 </head>
 <body>
-
 <!-- ═══════════════════════════════════ TOP BAR -->
 <div class="top-bar">
   <button class="menu-btn" id="menuBtn" onclick="toggleSidebar()">☰</button>
   
   <div class="logo-pill">
     <?php if (!empty($logoPath) && file_exists(__DIR__ . '/../' . $logoPath)): ?>
-      <img src="/Store/<?= htmlspecialchars($logoPath) ?>" alt="Logo" class="logo-img">
-    <?php endif; ?>
-    <div class="logo-text">
-      <span class="lp-name"><?= htmlspecialchars($businessName) ?></span>
-      <span class="lp-sub"><?= htmlspecialchars($businessSubtitle) ?></span>
-    </div>
-  </div>
-  
-  <div class="tb-divider"></div>
-  <span class="tb-title" id="topBarTitle"><?= htmlspecialchars($pageTitle) ?></span>
-  <div class="tb-divider"></div>
-  <span class="tb-clock" id="currentTime"></span>
-  <div style="font-size:10px; margin-left:45px;"><?= htmlspecialchars($businessAddress) ?></div>
-  <div class="tb-spacer"></div>
-
-  <?php if(isset($lowStockCount) && isset($expiringCount) && ($lowStockCount>0||$expiringCount>0)): ?>
-  <div class="tb-badge warn" onclick="openAlertModal()" style="cursor:pointer;" title="View alerts">
-    <div class="dot"></div>
-    <span><?= $lowStockCount+$expiringCount ?> Alerts</span>
-  </div>
-  <?php endif; ?>
-  <!-- Top Bar Icons with active highlighting -->
-<a class="tb-icon <?= $activePage === 'dashboard' ? 'active disabled' : '' ?>" 
-   href="/Store/dashboard.php" title="Dashboard"><img src="/Store/image/icons/dashboard.png" alt="Dashboard" style="width: 25px; height: 25px; object-fit:contain;"></a>
-<a class="tb-icon <?= $activePage === 'records' ? 'active disabled' : '' ?>" 
-   href="/Store/record/record.php" title="Sales Inventory"><img src="/Store/image/icons/mail-attachment.png" alt="Records" style="width: 20px; height: 20px; object-fit:contain;"></a>
-<a class="tb-icon <?= $activePage === 'users' ? 'active disabled' : '' ?>" 
-   href="/Store/admin/user.php" title="User Management"><img src="/Store/image/icons/management.png" alt="Users" style="width: 25px; height: 25px; object-fit:contain;"></a>
-<a class="tb-icon <?= $activePage === 'settings' ? 'active disabled' : '' ?>" 
-   href="/Store/admin/settings.php" title="Settings"><img src="/Store/image/icons/gear.png" alt="Settings" style="width: 25px; height: 25px; object-fit:contain;"></a>
-<a class="tb-icon <?= $activePage === 'products' ? 'active disabled' : '' ?>" 
-   href="/Store/product/product.php" title="Manage Products"><img src="/Store/image/icons/product-management.png" alt="Products" style="width: 26px; height: 26px; object-fit:contain;"></a>
-<a class="tb-icon <?= $activePage === 'reserve' ? 'active disabled' : '' ?>" 
-   href="/Store/product/item_reserve.php" title="Reserve Items"><img src="/Store/image/icons/reserve.png" alt="Reserve Items" style="width: 25px; height: 25px; object-fit:contain;"></a>
-<a class="tb-icon <?= $activePage === 'profile' ? 'active disabled' : '' ?>" 
-   href="/Store/admin/prof.php" title="Profile"><img src="/Store/image/icons/man.png" alt="Profile" style="width: 25px; height: 25px; object-fit:contain;">
-  <?php if(isset($lowStockCount) && isset($expiringCount) && ($lowStockCount>0||$expiringCount>0)): ?><span class="notif-dot"></span><?php endif; ?>
-</a>
-<!--
-<a class="tb-icon <?= $activePage === 'breads' ? 'active disabled' : '' ?>" 
-   href="/Store/product/bread.php" title="Manage Breads"><img src="/Store/image/icons/bakery.png" alt="Breads" style="width: 20px; height: 20px; object-fit:contain;"></a>
-<a class="tb-icon <?= $activePage === 'bleft' ? 'active disabled' : '' ?>" 
-   href="/Store/admin/bleft.php" title="Bread Left"><img src="/Store/image/icons/inventory.png" alt="Bread Left" style="width: 20px; height: 20px; object-fit:contain;"></a> -->
-<a class="tb-icon" href="#" onclick="event.preventDefault(); openLogoutModal();" title="Logout"><img src="/Store/image/icons/power.png" alt="Logout" style="width: 20px; height: 20px; object-fit:contain;"></a>
-</div>
-<!-- ═══════════════════════════════════ TOP BAR -->
-<div class="top-bar">
-  <button class="menu-btn" id="menuBtn" onclick="toggleSidebar()">☰</button>
-  
-  <div class="logo-pill">
-    <?php if (!empty($logoPath) && file_exists(__DIR__ . '/../' . $logoPath)): ?>
-      <img src="/Store/<?= htmlspecialchars($logoPath) ?>" alt="Logo" class="logo-img">
+      <img src="/<?= htmlspecialchars($logoPath) ?>" alt="Logo" class="logo-img">
     <?php endif; ?>
     <div class="logo-text">
       <span class="lp-name"><?= htmlspecialchars($businessName) ?></span>
@@ -595,77 +579,71 @@ body {
     <span><?= $lowStockCount+$expiringCount ?> Alerts</span>
   </div>
   <?php endif; ?>
-  <!-- Top Bar Icons with active highlighting - Using absolute paths from /Store/ -->
+  
+  <!-- Top Bar Icons -->
   <a class="tb-icon <?= $activePage === 'dashboard' ? 'active disabled' : '' ?>" 
-     href="/Store/dashboard.php" title="Dashboard">
-    <img src="/Store/image/icons/admin-panel.png" alt="Dashboard">
+     href="/admin/Dashboard.php" title="Dashboard">
+    <img src="/image/icons/admin-panel.png" alt="Dashboard">
   </a>
   <a class="tb-icon <?= $activePage === 'records' ? 'active disabled' : '' ?>" 
-     href="/Store/record/record.php" title="Sales Inventory">
-    <img src="/Store/image/icons/mail-attachment.png" alt="Records">
+     href="/record/record.php" title="Sales Inventory">
+    <img src="/image/icons/mail-attachment.png" alt="Records">
   </a>
   <a class="tb-icon <?= $activePage === 'users' ? 'active disabled' : '' ?>" 
-     href="/Store/admin/user.php" title="User Management">
-    <img src="/Store/image/icons/management.png" alt="Users">
+     href="/admin/user.php" title="User Management">
+    <img src="/image/icons/management.png" alt="Users">
   </a>
   <a class="tb-icon <?= $activePage === 'settings' ? 'active disabled' : '' ?>" 
-     href="/Store/admin/settings.php" title="Settings">
-    <img src="/Store/image/icons/gear.png" alt="Settings">
+     href="/admin/settings.php" title="Settings">
+    <img src="/image/icons/gear.png" alt="Settings">
   </a>
   <a class="tb-icon <?= $activePage === 'products' ? 'active disabled' : '' ?>" 
-     href="/Store/product/product.php" title="Manage Products">
-    <img src="/Store/image/icons/product-management.png" alt="Products">
+     href="/product/product.php" title="Manage Products">
+    <img src="/image/icons/product-management.png" alt="Products">
   </a>
   <a class="tb-icon <?= $activePage === 'reserve' ? 'active disabled' : '' ?>" 
-     href="/Store/product/item_reserve.php" title="Reserve Items">
-    <img src="/Store/image/icons/reserve.png" alt="Reserve Items">
+     href="/product/item_reserve.php" title="Reserve Items">
+    <img src="/image/icons/reserve.png" alt="Reserve Items">
   </a>
   <a class="tb-icon <?= $activePage === 'profile' ? 'active disabled' : '' ?>" 
-     href="/Store/admin/prof.php" title="Profile">
-    <img src="/Store/image/icons/man.png" alt="Profile">
+     href="/admin/prof.php" title="Profile">
+    <img src="/image/icons/man.png" alt="Profile">
     <?php if(isset($lowStockCount) && isset($expiringCount) && ($lowStockCount>0||$expiringCount>0)): ?><span class="notif-dot"></span><?php endif; ?>
   </a>
- <!-- <a class="tb-icon <?= $activePage === 'breads' ? 'active disabled' : '' ?>" 
-     href="/Store/product/bread.php" title="Manage Breads">
-    <img src="/Store/image/icons/bakery.png" alt="Breads">
-  </a> -->
- <!-- <a class="tb-icon <?= $activePage === 'bleft' ? 'active disabled' : '' ?>" 
-     href="/Store/admin/bleft.php" title="Bread Left">
-    <img src="/Store/image/icons/inventory.png" alt="Bread Left">
-  </a> -->
+  
   <a class="tb-icon" href="#" onclick="event.preventDefault(); openLogoutModal();" title="Logout">
-  <img src="/Store/image/icons/power.png" alt="Logout">
-</a>
+    <img src="/image/icons/power.png" alt="Logout">
+  </a>
 </div>
+
 <!-- ═══════════════════════════════════ SIDEBAR -->
 <div class="sidebar" id="sidebar">
   <div class="sb-section-label">Management</div>
-
   <button class="sb-group-btn" onclick="toggleSub(this)">
     <span class="sb-ico">
-      <img src="/Store/image/icons/product-management.png" alt="Products">
+      <img src="/image/icons/product-management.png" alt="Products">
     </span>
     <span>Product Category</span>
     <span class="arrow">›</span>
   </button>
   <div class="sb-sub <?= ($activePage === 'products' || $activePage === 'reserve') ? 'open' : '' ?>">
-    <a href="/Store/product/product.php" class="<?= $activePage === 'products' ? 'active disabled' : '' ?>">
-      <img src="/Store/image/icons/mail-attachment.png" alt="Products"> Manage Items
+    <a href="/product/product.php" class="<?= $activePage === 'products' ? 'active disabled' : '' ?>">
+      <img src="/image/icons/mail-attachment.png" alt="Products"> Manage Items
     </a>
-    <a href="/Store/product/item_reserve.php" class="<?= $activePage === 'reserve' ? 'active disabled' : '' ?>">
-      <img src="/Store/image/icons/reserve.png" alt="Reserve Items"> Reserve Items
+    <a href="/product/item_reserve.php" class="<?= $activePage === 'reserve' ? 'active disabled' : '' ?>">
+      <img src="/image/icons/reserve.png" alt="Reserve Items"> Reserve Items
     </a>
   </div>
   <button class="sb-group-btn" onclick="toggleSub(this)">
     <span class="sb-ico">
-      <img src="/Store/image/icons/mail-attachment.png" alt="Records">
+      <img src="/image/icons/mail-attachment.png" alt="Records">
     </span>
     <span>Sales Inventory</span>
     <span class="arrow">›</span>
   </button>
   <div class="sb-sub <?= $activePage === 'records' ? 'open' : '' ?>">
-    <a href="/Store/record/record.php" class="<?= $activePage === 'records' ? 'active disabled' : '' ?>">
-      <img src="/Store/image/icons/mail-attachment.png" alt="Records"> Manage Sales
+    <a href="/record/record.php" class="<?= $activePage === 'records' ? 'active disabled' : '' ?>">
+      <img src="/image/icons/mail-attachment.png" alt="Records"> Manage Sales
     </a>
   </div>
   <div class="sb-divider"></div>
@@ -673,53 +651,39 @@ body {
 
   <button class="sb-group-btn" onclick="toggleSub(this)">
     <span class="sb-ico">
-      <img src="/Store/image/icons/management.png" alt="Users">
+      <img src="/image/icons/management.png" alt="Users">
     </span>
     <span>User Management</span>
     <span class="arrow">›</span>
   </button>
   <div class="sb-sub <?= $activePage === 'users' ? 'open' : '' ?>">
-    <a href="/Store/admin/user.php" class="<?= $activePage === 'users' ? 'active disabled' : '' ?>">
-      <img src="/Store/image/icons/management.png" alt="Users"> Manage Users
+    <a href="/admin/user.php" class="<?= $activePage === 'users' ? 'active disabled' : '' ?>">
+      <img src="/image/icons/management.png" alt="Users"> Manage Users
     </a>
   </div>
- <!-- <button class="sb-group-btn" onclick="toggleSub(this)">
-    <span class="sb-ico">
-      <img src="/Store/image/icons/bakery.png" alt="Breads">
-    </span>
-    <span>Bread Management</span>
-    <span class="arrow">›</span>
-  </button>
-  <div class="sb-sub <?= ($activePage === 'breads' || $activePage === 'bleft') ? 'open' : '' ?>">
-    <a href="/Store/product/bread.php" class="<?= $activePage === 'breads' ? 'active disabled' : '' ?>">
-      <img src="/Store/image/icons/bakery.png" alt="Breads"> Manage Breads
-    </a>
-    <a href="/Store/admin/bleft.php" class="<?= $activePage === 'bleft' ? 'active disabled' : '' ?>">
-      <img src="/Store/image/icons/inventory.png" alt="Bread Left"> Bread Left
-    </a>
-  </div>
-    -->
+  
   <div class="sb-divider"></div>
   <button class="sb-group-btn" onclick="toggleSub(this)">
     <span class="sb-ico">
-      <img src="/Store/image/icons/gear.png" alt="Settings">
+      <img src="/image/icons/gear.png" alt="Settings">
     </span>
     <span>Settings</span>
     <span class="arrow">›</span>
   </button>
   <div class="sb-sub <?= $activePage === 'settings' ? 'open' : '' ?>">
-    <a href="/Store/admin/settings.php" class="<?= $activePage === 'settings' ? 'active disabled' : '' ?>">
-      <img src="/Store/image/icons/gear.png" alt="Settings"> System Settings
+    <a href="/admin/settings.php" class="<?= $activePage === 'settings' ? 'active disabled' : '' ?>">
+      <img src="/image/icons/gear.png" alt="Settings"> System Settings
     </a>
   </div>
     <div class="sb-divider"></div>
   <div class="sb-section-label">Account</div>
-  <div class="sb-sub open"> <!-- Always open since there is no toggle button -->
-    <a href="/Store/admin/prof.php" class="<?= $activePage === 'profile' ? 'active disabled' : '' ?>">
-      <img src="/Store/image/icons/man.png" alt="Profile"> My Profile 
+  <div class="sb-sub open">
+    <a href="/admin/prof.php" class="<?= $activePage === 'profile' ? 'active disabled' : '' ?>">
+      <img src="/image/icons/man.png" alt="Profile"> My Profile 
     </a>
   </div>
 </div>
+
 <!-- ═══════════════════════════════════ LOGOUT CONFIRMATION MODAL -->
 <div class="modal-overlay" id="logoutModal">
   <div class="logout-modal" id="logoutModalBox">
@@ -739,6 +703,7 @@ body {
     </div>
   </div>
 </div>
+
 <script>
 /* Clock */
 function updateClock(){
@@ -748,13 +713,26 @@ function updateClock(){
   });
 }
 setInterval(updateClock,1000); updateClock();
-
 /* Sidebar */
 function toggleSidebar(){
-  const sb=document.getElementById('sidebar');
-  sb.style.display=sb.style.display==='flex'?'none':'flex';
-  document.getElementById('menuBtn').textContent=sb.style.display==='flex'?'✖':'☰';
+  const sb = document.getElementById('sidebar');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  const isOpen = sb.style.display === 'flex';
+  sb.style.display = isOpen ? 'none' : 'flex';
+  if (backdrop) backdrop.classList.toggle('show', !isOpen);
+  document.getElementById('menuBtn').textContent = isOpen ? '☰' : '✖';
 }
+// Close sidebar when clicking the dark backdrop on mobile
+document.addEventListener('click', function(e) {
+  const sb = document.getElementById('sidebar');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  const menuBtn = document.getElementById('menuBtn');
+  if (backdrop && backdrop.classList.contains('show') && e.target === backdrop) {
+    sb.style.display = 'none';
+    backdrop.classList.remove('show');
+    menuBtn.textContent = '☰';
+  }
+});
 function toggleSub(btn){
   const sub=btn.nextElementSibling;
   const open=sub.classList.toggle('open');
@@ -778,7 +756,7 @@ function closeLogoutModal() {
 }
 
 function confirmLogout() {
-  window.location.href = '/Store/record/logout.php';
+  window.location.href = '/record/logout.php';
 }
 
 // Close logout modal when clicking outside

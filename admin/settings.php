@@ -239,21 +239,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_action'])) {
         exit();
     }
 
-    switch ($_POST['ajax_action']) {
+        switch ($_POST['ajax_action']) {
 
         // ── Save General Settings ──────────────────────────────────────────────
         case 'save_settings':
             $success = true;
             $message = 'Settings saved successfully';
-            
+
             // Decode the JSON settings
             $settingsArray = json_decode($_POST['settings'], true);
-            
+
             if (!is_array($settingsArray)) {
                 echo json_encode(['success' => false, 'message' => 'Invalid settings data']);
                 exit();
             }
-            
+
             foreach ($settingsArray as $key => $value) {
                 $value = $conn->real_escape_string($value);
                 $key   = $conn->real_escape_string($key);
@@ -661,7 +661,22 @@ body {
 .btn-icon:hover { background: var(--bg3); }
 .btn-edit   { color: var(--blue); }
 .btn-delete { color: var(--red); }
-
+/* ── Responsive Table Wrapper ── */
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch; /* Smooth scrolling on iOS */
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+.table-responsive::-webkit-scrollbar {
+  height: 6px;
+}
+.table-responsive::-webkit-scrollbar-thumb {
+  background: var(--border2);
+  border-radius: 3px;
+}
 /* ── Buttons ── */
 .btn {
   padding: 8px 20px; border: none; border-radius: 6px;
@@ -738,7 +753,97 @@ body {
 /* Logo Preview */
 .logo-preview { margin-top: 10px; padding: 10px; background: var(--bg3); border-radius: 8px; text-align: center; }
 .logo-preview img { max-width: 100%; max-height: 100px; border-radius: 4px; }
+/* ═══════════════════════════════════ RESPONSIVE SETTINGS (Mobile & Tablet) ══════════════════════════════════ */
+@media (max-width: 768px) {
+  /* Main container */
+  .main { padding: 12px; margin-top: 52px; }
+  /* Page Header */
+  .page-header h2 { font-size: 20px; }
+  .page-header p { font-size: 11px; }
+  /* Tabs: Horizontal scroll to save vertical space */
+  .tabs {
+    overflow-x: auto;
+    white-space: nowrap;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+    margin-bottom: 16px;
+    gap: 4px;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab-btn { padding: 8px 14px; font-size: 12px; flex-shrink: 0; }
+  /* Settings Grid: Force 1 column on mobile */
+  .settings-grid { grid-template-columns: 1fr !important; gap: 12px; margin-bottom: 16px; }
+  .settings-card, .reg-key-card, .backup-card { padding: 14px; }
+  .settings-card h3, .reg-key-card h3, .backup-card h3 { font-size: 13px; margin-bottom: 12px; }
+  /* Form Rows: Stack vertically instead of side-by-side */
+  .form-row-2 { grid-template-columns: 1fr !important; gap: 12px; }
+  /* Form elements */
+  .form-group { margin-bottom: 12px; }
+  .form-group label { font-size: 10px; }
+  .form-group input, .form-group textarea, .form-group select { padding: 8px 10px; font-size: 12px; }
+  /* Registration Key Card */
+  .reg-key-row { flex-direction: column; align-items: stretch; gap: 8px; }
+  .reg-key-txt { font-size: 12px; word-break: break-all; text-align: center; }
+  .copy-btn-sm { width: 100%; text-align: center; padding: 8px; }
+  /* Backup Stats */
+  .backup-info { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .backup-stat { padding: 10px; }
+  .backup-stat .value { font-size: 14px; }
+  .backup-actions { flex-direction: column; gap: 8px; }
+  .backup-actions .btn { width: 100%; justify-content: center; }
+  /* Theme Color Inputs: Stack color picker and text input vertically */
+  .form-group > div[style*="display:flex"] {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+  }
+  .form-group > div[style*="display:flex"] input[type="color"] {
+    width: 100% !important;
+    height: 40px !important;
+  }
+  .form-group > div[style*="display:flex"] input[type="text"] {
+    width: 100% !important;
+  }
+
+  /* Modals */
+  .modal-content { width: 95% !important; max-width: 95vw !important; max-height: 90vh; }
+  .modal-header { padding: 12px 14px; }
+  .modal-header h3 { font-size: 14px; }
+  .modal-body { padding: 14px; }
+  .modal-footer { padding: 12px 14px; flex-direction: column; gap: 8px; }
+  .modal-footer .btn { width: 100%; justify-content: center; }
+ /* Table responsive tweaks */
+  .payment-methods-table {
+    min-width: 650px; /* Forces scroll on mobile instead of squishing */
+  }
+  .payment-methods-table th, 
+  .payment-methods-table td { 
+    padding: 8px 10px; 
+    font-size: 11px; 
+  }
+  .qr-preview { 
+    width: 40px; 
+    height: 40px; 
+  }
+  /* Save All Settings Button */
+  div[style*="justify-content:flex-end"] {
+    justify-content: stretch !important;
+  }
+  div[style*="justify-content:flex-end"] .btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 480px) {
+  /* Ultra-compact for tiny screens */
+  .tab-btn { padding: 6px 10px; font-size: 11px; }
+  .settings-card, .reg-key-card, .backup-card { padding: 10px; }
+  .backup-info { grid-template-columns: 1fr; }
+  .modal-footer { flex-direction: column-reverse; } /* Puts primary 'Save' button at the bottom for easy thumb reach */
+}
 </style>
+
 
 <!-- Include Admin Header -->
 <?php include('../include/admin_header.php'); ?>
@@ -749,7 +854,6 @@ body {
     <h2>⚙️ System Settings</h2>
     <p>Configure business information, payment methods, registration key, and system preferences</p>
   </div>
-
   <!-- Tabs -->
   <div class="tabs">
     <button class="tab-btn active" onclick="switchTab('general')">General</button>
@@ -776,7 +880,6 @@ body {
 
     <form id="generalSettingsForm">
       <div class="settings-grid">
-
         <div class="settings-card">
           <h3>🏢 Business Information</h3>
           <div class="form-group">
@@ -799,7 +902,29 @@ body {
                    value="<?= htmlspecialchars($settings['business_phone'] ?? '0905 615 2262') ?>">
           </div>
         </div>
-
+         <div class="settings-card">
+        <div class="form-group">
+    <label>Allow Admin Registration</label>
+    <select name="enable_admin_registration">
+        <option value="1" <?= ($settings['enable_admin_registration'] ?? '1') == '1' ? 'selected' : '' ?>>Yes - Show Administrator role</option>
+        <option value="0" <?= ($settings['enable_admin_registration'] ?? '1') == '0' ? 'selected' : '' ?>>No - Hide Administrator role</option>
+    </select>
+    <small style="color:var(--text3);display:block;margin-top:4px;">
+        When disabled, the "Administrator" option will be hidden from the public registration form.
+    </small>
+    <br>
+    <br>
+    <div class="form-group">
+    <label>Automated Reports Recipient</label>
+    <input type="email" name="report_bcc_email" 
+           value="<?= htmlspecialchars($settings['report_bcc_email'] ?? '') ?>" 
+           placeholder="e.g. @gmail.com"> 
+    <small style="color:var(--text3);display:block;margin-top:4px;">
+        The main email address that will receive the Daily, Weekly, and Monthly sales reports.
+    </small>
+</div>
+</div>
+</div>
         <div class="settings-card">
           <h3>💰 Financial Settings</h3>
           <div class="form-group">
@@ -898,24 +1023,80 @@ body {
     </div>
 </div>
         <div class="settings-card">
-          <h3>🖨️ Receipt Settings</h3>
-          <div class="form-group">
-            <label>Receipt Footer Text</label>
-            <textarea name="receipt_footer"><?= htmlspecialchars($settings['receipt_footer'] ?? 'Thank you for your purchase!') ?></textarea>
-          </div>
-          <div class="form-group">
-            <label>Auto Print Receipt</label>
-            <select name="auto_print_receipt">
-              <option value="1" <?= ($settings['auto_print_receipt'] ?? '1') == '1' ? 'selected' : '' ?>>Yes</option>
-              <option value="0" <?= ($settings['auto_print_receipt'] ?? '1') == '0' ? 'selected' : '' ?>>No</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Receipt Width (mm)</label>
-            <input type="number" name="receipt_width"
-                   value="<?= htmlspecialchars($settings['receipt_width'] ?? '58') ?>">
-          </div>
-        </div>
+  <h3>🖨️ Receipt Settings</h3>
+  <div class="form-group">
+    <label>Receipt Footer Text</label>
+    <textarea name="receipt_footer"><?= htmlspecialchars($settings['receipt_footer'] ?? 'Thank you for your purchase!') ?></textarea>
+  </div>
+  <div class="form-group">
+    <label>Auto Print Receipt</label>
+    <select name="auto_print_receipt">
+      <option value="1" <?= ($settings['auto_print_receipt'] ?? '1') == '1' ? 'selected' : '' ?>>Yes</option>
+      <option value="0" <?= ($settings['auto_print_receipt'] ?? '1') == '0' ? 'selected' : '' ?>>No</option>
+    </select>
+  </div>
+
+  <!-- NEW: Thermal roll settings -->
+  <div style="background:rgba(255,136,0,0.06);border:1px solid rgba(255,136,0,0.2);border-radius:8px;padding:14px;margin-bottom:12px;">
+    <div style="font-size:11px;font-weight:700;color:var(--orange-lt);text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;">
+      🧾 Thermal Roll Configuration
+    </div>
+    <div class="form-row-2">
+      <div class="form-group" style="margin-bottom:10px;">
+        <label>Paper Width (mm)</label>
+        <select name="receipt_width" id="receiptWidthSelect" onchange="autoCalcPrintable()">
+          <option value="57"  <?= ($settings['receipt_width'] ?? '57') == '57' ? 'selected' : '' ?>>57mm (2.25")</option>
+          <option value="58"  <?= ($settings['receipt_width'] ?? '57') == '58' ? 'selected' : '' ?>>58mm (2.28")</option>
+          <option value="80"  <?= ($settings['receipt_width'] ?? '57') == '80' ? 'selected' : '' ?>>80mm (3.15")</option>
+          <option value="110" <?= ($settings['receipt_width'] ?? '57') == '110' ? 'selected' : '' ?>>110mm (4.33")</option>
+        </select>
+        <small style="color:var(--text3);display:block;margin-top:4px;">
+          Physical paper width. The printer head can't print edge-to-edge, so the printable area below should be smaller.
+        </small>
+      </div>
+      <div class="form-group" style="margin-bottom:10px;">
+        <label>Printable Width (mm)</label>
+        <input type="number" name="receipt_printable" id="receiptPrintableInput" step="0.5" min="30"
+               value="<?= htmlspecialchars($settings['receipt_printable'] ?? '48') ?>">
+        <small style="color:var(--text3);display:block;margin-top:4px;">
+          Actual printable area (usually paper width − 9mm for thermal margins).
+          <a href="#" onclick="autoCalcPrintable();return false;" style="color:var(--orange-lt);">Auto-calculate</a>
+        </small>
+      </div>
+    </div>
+    <div class="form-group" style="margin-bottom:0;">
+      <label>Receipt Font Size (px)</label>
+      <input type="number" name="receipt_font_size" step="1" min="6" max="20"
+             value="<?= htmlspecialchars($settings['receipt_font_size'] ?? '10') ?>">
+      <small style="color:var(--text3);display:block;margin-top:4px;">
+        Recommended: 9–10px for 57/58mm, 11–12px for 80mm.
+      </small>
+    </div>
+  </div>
+
+  <!-- Optional live preview -->
+  <div id="receiptPreviewWrap" style="margin-top:6px;padding:10px;background:var(--bg3);border-radius:8px;text-align:center;">
+    <div style="font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">
+      Preview (actual scale)
+    </div>
+    <div id="receiptPreview"
+         style="margin:0 auto;background:#fff;color:#000;border:1px dashed #999;padding:2mm;font-family:'Courier New',monospace;line-height:1.3;text-align:left;overflow:hidden;">
+      <div style="text-align:center;font-weight:bold;">BUSINESS NAME</div>
+      <div style="text-align:center;font-size:0.85em;color:#444;">POS SYSTEM</div>
+      <hr style="border:none;border-top:1px dashed #000;margin:3px 0;">
+      <div style="display:flex;justify-content:space-between;"><span>1 pcs × Pandesal</span><span>₱5.00</span></div>
+      <div style="display:flex;justify-content:space-between;"><span>2 pcs × Ensaymada</span><span>₱40.00</span></div>
+      <hr style="border:none;border-top:1px dashed #000;margin:3px 0;">
+      <div style="display:flex;justify-content:space-between;font-weight:bold;">
+        <span>TOTAL</span><span>₱45.00</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:0.9em;"><span>Cash</span><span>₱100.00</span></div>
+      <div style="display:flex;justify-content:space-between;font-size:0.9em;"><span>Change</span><span>₱55.00</span></div>
+      <hr style="border:none;border-top:1px dashed #000;margin:3px 0;">
+      <div style="text-align:center;font-size:0.85em;">Thank you!</div>
+    </div>
+  </div>
+</div>
 
       </div>
       <div style="display:flex;justify-content:flex-end;margin-bottom:20px;">
@@ -931,11 +1112,11 @@ body {
     </div>
 
     <table class="payment-methods-table">
-      <thead>
+        <thead>
         <tr>
           <th>QR Code</th>
-          <th>Name / Account</th>
-          <th>Provider</th>
+          <th>Category / Account</th>
+          <th>Provider / Bank</th>
           <th>Order</th>
           <th>Status</th>
           <th>Actions</th>
@@ -1270,23 +1451,22 @@ body {
       <div class="modal-body">
         <input type="hidden" name="ajax_action" id="ajaxAction" value="add_payment_method">
         <input type="hidden" name="id" id="paymentId">
-
-        <div class="form-group">
-          <label>Payment Name</label>
-          <input type="text" name="name" id="paymentName" required
-                 placeholder="e.g., GCash, Maya, GrabPay">
+                <div class="form-group">
+          <label>Payment Category</label>
+          <select name="name" id="paymentName" required>
+            <option value="E-wallet">E-wallet</option>
+            <option value="Bank Transfer">Bank Transfer</option>
+          </select>
         </div>
-
         <div class="form-group">
-          <label>Provider Key</label>
+          <label>Provider / Bank Name</label>
           <input type="text" name="provider" id="paymentProvider" required
-                 placeholder="e.g., GCash (must match exactly)">
+                 placeholder="e.g., GCash, Maya, BPI, Metrobank, BDO">
           <small style="color:var(--text3);display:block;margin-top:4px;">
-            Used to match QR config in POS. Recommended: GCash, Maya, GrabPay, or Other
+            The specific E-wallet app or Bank name. Used to match QR config in POS.
           </small>
         </div>
-
-        <div class="form-row-2">
+          <div class="form-row-2">
           <div class="form-group">
             <label>Account Name</label>
             <input type="text" name="account_name" id="paymentAccountName"
@@ -1298,7 +1478,6 @@ body {
                    placeholder="09191234567">
           </div>
         </div>
-
         <div class="form-group">
           <label>QR Code Image</label>
           <input type="file" name="qr_code" id="paymentQr" accept="image/*"
@@ -1349,7 +1528,6 @@ function switchTab(tab){
   });
   document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
   document.getElementById('tab-' + tab).classList.add('active');
-  
   const url = new URL(window.location);
   url.searchParams.set('tab', tab);
   history.replaceState({}, '', url);
@@ -1359,36 +1537,24 @@ function switchTab(tab){
 function copyKey(){
   const keyText = document.getElementById('regKey').textContent;
   navigator.clipboard.writeText(keyText)
-    .then(() => {
-      Swal.fire({ icon:'success', title:'Copied!', text:'Registration key copied to clipboard.', timer:1500, showConfirmButton:false, background:'#1e2330', color:'#e8eaf0' });
-    })
-    .catch(() => {
-      Swal.fire({ icon:'error', title:'Failed', text:'Unable to copy key.', confirmButtonColor:'#ff8800', background:'#1e2330', color:'#e8eaf0' });
-    });
+    .then(() => showCustomAlert('Copied!', 'Registration key copied to clipboard.', 'success'))
+    .catch(() => showCustomAlert('Failed', 'Unable to copy key.', 'error'));
 }
 
 /* ─── Registration Key Modal ─── */
-function openKeyModal(){
-  document.getElementById('keyModal').classList.add('show');
-}
-function closeKeyModal(){
-  document.getElementById('keyModal').classList.remove('show');
-}
+function openKeyModal(){ document.getElementById('keyModal').classList.add('show'); }
+function closeKeyModal(){ document.getElementById('keyModal').classList.remove('show'); }
 
 /* ─── Save General Settings ─── */
 document.getElementById('generalSettingsForm').addEventListener('submit', async function(e){
   e.preventDefault();
-  
   const submitBtn = this.querySelector('button[type="submit"]');
   const originalText = submitBtn.textContent;
-  submitBtn.disabled = true;
-  submitBtn.textContent = '⏳ Saving...';
+  submitBtn.disabled = true; submitBtn.textContent = '⏳ Saving...';
   
   const formData = new FormData(this);
   const settings = {};
-  for(let [key, value] of formData.entries()) {
-    settings[key] = value;
-  }
+  for(let [key, value] of formData.entries()) settings[key] = value;
   
   const requestData = new FormData();
   requestData.append('ajax_action', 'save_settings');
@@ -1397,24 +1563,15 @@ document.getElementById('generalSettingsForm').addEventListener('submit', async 
   try {
     const res = await fetch('settings.php', { method: 'POST', body: requestData });
     const data = await res.json();
-    
-    Swal.fire({ 
-      icon: data.success ? 'success' : 'error',
-      title: data.success ? 'Settings Saved' : 'Error',
-      text: data.message, 
-      confirmButtonColor: '#ff8800',
-      background: '#1e2330',
-      color: '#e8eaf0'
-    });
+    showCustomAlert(data.success ? 'Settings Saved' : 'Error', data.message, data.success ? 'success' : 'error');
   } catch (error) {
-    Swal.fire({ icon:'error', title:'Error', text:'Failed to save settings: ' + error.message, confirmButtonColor:'#ff8800', background:'#1e2330', color:'#e8eaf0' });
+    showCustomAlert('Error', 'Failed to save settings: ' + error.message, 'error');
   } finally {
-    submitBtn.disabled = false;
-    submitBtn.textContent = originalText;
+    submitBtn.disabled = false; submitBtn.textContent = originalText;
   }
 });
 
-/* ─── QR image preview ─── */
+/* ─── QR & Logo preview ─── */
 function previewQR(input){
   const box = document.getElementById('qrPreviewBox');
   const img = document.getElementById('qrPreviewImg');
@@ -1424,8 +1581,6 @@ function previewQR(input){
     r.readAsDataURL(input.files[0]);
   }
 }
-
-/* ─── Logo preview ─── */
 function previewLogo(input){
   const preview = document.getElementById('logoPreview');
   if(input.files && input.files[0]){
@@ -1435,40 +1590,105 @@ function previewLogo(input){
   }
 }
 
-/* ─── Payment Modal: Open (Add) ─── */
+/* ─── Payment Modal ─── */
 function openPaymentModal(){
   document.getElementById('paymentMethodForm').reset();
-  document.getElementById('paymentId').value          = '';
-  document.getElementById('ajaxAction').value         = 'add_payment_method';
-  document.getElementById('modalTitle').textContent   = 'Add Payment Method';
+  document.getElementById('paymentId').value = '';
+  document.getElementById('ajaxAction').value = 'add_payment_method';
+  document.getElementById('modalTitle').textContent = 'Add Payment Method';
   document.getElementById('qrPreviewBox').style.display = 'none';
   document.getElementById('paymentModal').classList.add('show');
 }
-function updateThemePreview() {
-  const bgColor = document.getElementById('themeBgColor').value;
-  const cardColor = document.getElementById('themeCardColor').value;
-  const accentColor = document.getElementById('themeAccentColor').value;
-  const logoPillBg = document.getElementById('logoPillBgColor').value;
-  const logoPillText = document.getElementById('logoPillTextColor').value;
+function editPaymentMethod(id){
+  const row = document.querySelector(`tr[data-id="${id}"]`);
+  if(!row) return;
+  document.getElementById('paymentId').value = id;
+  document.getElementById('ajaxAction').value = 'update_payment_method';
+  const validCategories = ['E-wallet', 'Bank Transfer', 'Cash', 'Other'];
+  document.getElementById('paymentName').value = validCategories.includes(row.dataset.name) ? row.dataset.name : 'E-wallet';
+  document.getElementById('paymentProvider').value = row.dataset.provider || '';
+  document.getElementById('paymentAccountName').value = row.dataset.accountName || '';
+  document.getElementById('paymentAccountNumber').value = row.dataset.accountNumber || '';
+  document.getElementById('paymentOrder').value = row.dataset.order || '0';
+  document.getElementById('paymentDescription').value = row.dataset.desc || '';
+  document.getElementById('paymentActive').checked = row.dataset.active === '1';
+  document.getElementById('qrPreviewBox').style.display = 'none';
+  document.getElementById('modalTitle').textContent = 'Edit Payment Method';
+  if(row.dataset.qr){
+    document.getElementById('qrPreviewImg').src = '../' + row.dataset.qr;
+    document.getElementById('qrPreviewBox').style.display = 'block';
+  }
+  document.getElementById('paymentModal').classList.add('show');
+}
+function closePaymentModal(){ document.getElementById('paymentModal').classList.remove('show'); }
+
+document.getElementById('paymentMethodForm').addEventListener('submit', async function(e){
+  e.preventDefault();
+  const submitBtn = this.querySelector('button[type="submit"]');
+  const originalText = submitBtn.textContent;
+  submitBtn.disabled = true; submitBtn.textContent = '⏳ Saving...';
   
-  // Update text inputs
-  document.getElementById('themeBgColorText').value = bgColor;
-  document.getElementById('themeCardColorText').value = cardColor;
-  document.getElementById('themeAccentColorText').value = accentColor;
-  document.getElementById('logoPillBgColorText').value = logoPillBg;
-  document.getElementById('logoPillTextColorText').value = logoPillText;
-  
-  // Apply live preview
-  document.documentElement.style.setProperty('--bg', bgColor);
-  document.documentElement.style.setProperty('--card', cardColor);
-  document.documentElement.style.setProperty('--card2', cardColor);
-  document.documentElement.style.setProperty('--orange', accentColor);
-  document.documentElement.style.setProperty('--orange-dk', accentColor);
-  document.documentElement.style.setProperty('--orange-lt', accentColor);
-  document.documentElement.style.setProperty('--logo-pill-bg', logoPillBg);
-  document.documentElement.style.setProperty('--logo-pill-text', logoPillText);
+  try {
+    const res = await fetch('settings.php', { method: 'POST', body: new FormData(this) });
+    const data = await res.json();
+    closePaymentModal();
+    if(data.success){
+      showCustomAlert('Success', data.message, 'success');
+      setTimeout(() => location.reload(), 1500);
+    } else {
+      showCustomAlert('Error', data.message, 'error');
+    }
+  } catch (error) {
+    closePaymentModal();
+    showCustomAlert('Error', 'Failed to save: ' + error.message, 'error');
+  } finally {
+    submitBtn.disabled = false; submitBtn.textContent = originalText;
+  }
+});
+
+async function deletePaymentMethod(id){
+  showCustomConfirm('Delete Payment Method?', 'This action cannot be undone.', async () => {
+    const fd = new FormData();
+    fd.append('ajax_action', 'delete_payment_method');
+    fd.append('id', id);
+    try {
+      const res = await fetch('settings.php', { method: 'POST', body: fd });
+      const data = await res.json();
+      if(data.success){
+        showCustomAlert('Deleted', data.message, 'success');
+        setTimeout(() => location.reload(), 1500);
+      } else {
+        showCustomAlert('Error', data.message, 'error');
+      }
+    } catch (error) {
+      showCustomAlert('Error', 'Failed to delete: ' + error.message, 'error');
+    }
+  });
 }
 
+/* ─── Theme Colors ─── */
+function updateThemePreview() {
+  const bg = document.getElementById('themeBgColor').value;
+  const card = document.getElementById('themeCardColor').value;
+  const accent = document.getElementById('themeAccentColor').value;
+  const logoBg = document.getElementById('logoPillBgColor').value;
+  const logoText = document.getElementById('logoPillTextColor').value;
+  
+  document.getElementById('themeBgColorText').value = bg;
+  document.getElementById('themeCardColorText').value = card;
+  document.getElementById('themeAccentColorText').value = accent;
+  document.getElementById('logoPillBgColorText').value = logoBg;
+  document.getElementById('logoPillTextColorText').value = logoText;
+  
+  document.documentElement.style.setProperty('--bg', bg);
+  document.documentElement.style.setProperty('--card', card);
+  document.documentElement.style.setProperty('--card2', card);
+  document.documentElement.style.setProperty('--orange', accent);
+  document.documentElement.style.setProperty('--orange-dk', accent);
+  document.documentElement.style.setProperty('--orange-lt', accent);
+  document.documentElement.style.setProperty('--logo-pill-bg', logoBg);
+  document.documentElement.style.setProperty('--logo-pill-text', logoText);
+}
 function applyThemePreset(bg, card, accent, logoBg, logoText) {
   document.getElementById('themeBgColor').value = bg;
   document.getElementById('themeCardColor').value = card;
@@ -1477,19 +1697,16 @@ function applyThemePreset(bg, card, accent, logoBg, logoText) {
   document.getElementById('logoPillTextColor').value = logoText;
   updateThemePreview();
 }
-
-// Color picker event listeners
 document.getElementById('themeBgColor').addEventListener('input', updateThemePreview);
 document.getElementById('themeCardColor').addEventListener('input', updateThemePreview);
 document.getElementById('themeAccentColor').addEventListener('input', updateThemePreview);
 document.getElementById('logoPillBgColor').addEventListener('input', updateThemePreview);
 document.getElementById('logoPillTextColor').addEventListener('input', updateThemePreview);
-/* ─── Save Theme Colors Separately ─── */
+
 async function saveThemeColors() {
   const submitBtn = event.target;
   const originalText = submitBtn.textContent;
-  submitBtn.disabled = true;
-  submitBtn.textContent = '⏳ Saving...';
+  submitBtn.disabled = true; submitBtn.textContent = '⏳ Saving...';
   
   const settings = {
     theme_bg_color: document.getElementById('themeBgColor').value,
@@ -1498,7 +1715,6 @@ async function saveThemeColors() {
     logo_pill_bg_color: document.getElementById('logoPillBgColor').value,
     logo_pill_text_color: document.getElementById('logoPillTextColor').value
   };
-  
   const requestData = new FormData();
   requestData.append('ajax_action', 'save_settings');
   requestData.append('settings', JSON.stringify(settings));
@@ -1506,290 +1722,97 @@ async function saveThemeColors() {
   try {
     const res = await fetch('settings.php', { method: 'POST', body: requestData });
     const data = await res.json();
-    
-    Swal.fire({ 
-      icon: data.success ? 'success' : 'error',
-      title: data.success ? 'Theme Saved!' : 'Error',
-      text: data.message, 
-      confirmButtonColor: '#ff8800',
-      background: '#1e2330',
-      color: '#e8eaf0'
-    }).then(() => {
-      if (data.success) {
-        // Reload to apply the new theme globally
-        location.reload();
-      }
-    });
+    showCustomAlert(data.success ? 'Theme Saved!' : 'Error', data.message, data.success ? 'success' : 'error');
+    if (data.success) setTimeout(() => location.reload(), 1500);
   } catch (error) {
-    Swal.fire({ 
-      icon: 'error', 
-      title: 'Error', 
-      text: 'Failed to save theme: ' + error.message, 
-      confirmButtonColor: '#ff8800',
-      background: '#1e2330',
-      color: '#e8eaf0'
-    });
+    showCustomAlert('Error', 'Failed to save theme: ' + error.message, 'error');
   } finally {
-    submitBtn.disabled = false;
-    submitBtn.textContent = originalText;
+    submitBtn.disabled = false; submitBtn.textContent = originalText;
   }
 }
-
-/* ─── Reset Theme Colors to Default ─── */
 function resetThemeColors() {
   applyThemePreset('#111318', '#1e2330', '#ff8800', '#ff8800', '#ffffff');
-  
-  Swal.fire({
-    icon: 'info',
-    title: 'Theme Reset',
-    text: 'Colors reset to default. Click "Save Theme Colors" to apply.',
-    confirmButtonColor: '#ff8800',
-    background: '#1e2330',
-    color: '#e8eaf0'
-  });
-}
-/* ─── Payment Modal: Open (Edit) ─── */
-function editPaymentMethod(id){
-  const row = document.querySelector(`tr[data-id="${id}"]`);
-  if(!row) return;
-
-  document.getElementById('paymentId').value            = id;
-  document.getElementById('ajaxAction').value           = 'update_payment_method';
-  document.getElementById('paymentName').value          = row.dataset.name          || '';
-  document.getElementById('paymentProvider').value      = row.dataset.provider      || '';
-  document.getElementById('paymentAccountName').value   = row.dataset.accountName   || '';
-  document.getElementById('paymentAccountNumber').value = row.dataset.accountNumber || '';
-  document.getElementById('paymentOrder').value         = row.dataset.order         || '0';
-  document.getElementById('paymentDescription').value   = row.dataset.desc          || '';
-  document.getElementById('paymentActive').checked      = row.dataset.active        === '1';
-  document.getElementById('qrPreviewBox').style.display = 'none';
-  document.getElementById('modalTitle').textContent     = 'Edit Payment Method';
-
-  // Show existing QR thumbnail if available
-  const qrPath = row.dataset.qr;
-  if(qrPath){
-    const box = document.getElementById('qrPreviewBox');
-    const img = document.getElementById('qrPreviewImg');
-    img.src = '../' + qrPath;
-    box.style.display = 'block';
-  }
-
-  document.getElementById('paymentModal').classList.add('show');
-}
-
-function closePaymentModal(){
-  document.getElementById('paymentModal').classList.remove('show');
-}
-
-/* ─── Payment Method Form Submit ─── */
-document.getElementById('paymentMethodForm').addEventListener('submit', async function(e){
-  e.preventDefault();
-  
-  const submitBtn = this.querySelector('button[type="submit"]');
-  const originalText = submitBtn.textContent;
-  submitBtn.disabled = true;
-  submitBtn.textContent = '⏳ Saving...';
-  
-  const formData = new FormData(this);
-  
-  try {
-    const res = await fetch('settings.php', { method: 'POST', body: formData });
-    const data = await res.json();
-    
-    if(data.success){
-      closePaymentModal();
-      await Swal.fire({ 
-        icon: 'success', 
-        title: 'Success', 
-        text: data.message, 
-        confirmButtonColor: '#ff8800',
-        timer: 1500,
-        showConfirmButton: true,
-        background: '#1e2330',
-        color: '#e8eaf0'
-      });
-      location.reload();
-    } else {
-      closePaymentModal();
-      await Swal.fire({ 
-        icon: 'error', 
-        title: 'Error', 
-        text: data.message, 
-        confirmButtonColor: '#ff8800',
-        background: '#1e2330',
-        color: '#e8eaf0'
-      });
-    }
-  } catch (error) {
-    closePaymentModal();
-    Swal.fire({ 
-      icon: 'error', 
-      title: 'Error', 
-      text: 'Failed to save payment method: ' + error.message, 
-      confirmButtonColor: '#ff8800',
-      background: '#1e2330',
-      color: '#e8eaf0'
-    });
-  } finally {
-    submitBtn.disabled = false;
-    submitBtn.textContent = originalText;
-  }
-});
-
-/* ─── Delete Payment Method ─── */
-async function deletePaymentMethod(id){
-  const result = await Swal.fire({
-    title:'Delete Payment Method?', 
-    text:'This action cannot be undone.',
-    icon:'warning', 
-    showCancelButton:true,
-    confirmButtonColor:'#ff4444', 
-    cancelButtonColor:'#5a6380', 
-    confirmButtonText:'Yes, delete',
-    background:'#1e2330',
-    color:'#e8eaf0'
-  });
-  if(!result.isConfirmed) return;
-  
-  const fd = new FormData();
-  fd.append('ajax_action', 'delete_payment_method');
-  fd.append('id', id);
-  
-  try {
-    const res = await fetch('settings.php', { method: 'POST', body: fd });
-    const data = await res.json();
-    if(data.success){
-      await Swal.fire({ 
-        icon:'success', 
-        title:'Deleted', 
-        text: data.message, 
-        confirmButtonColor:'#ff8800',
-        timer: 1500,
-        showConfirmButton: true,
-        background:'#1e2330',
-        color:'#e8eaf0'
-      });
-      location.reload();
-    } else {
-      Swal.fire({ 
-        icon:'error', 
-        title:'Error', 
-        text: data.message, 
-        confirmButtonColor:'#ff8800',
-        background:'#1e2330',
-        color:'#e8eaf0'
-      });
-    }
-  } catch (error) {
-    Swal.fire({ 
-      icon:'error', 
-      title:'Error', 
-      text:'Failed to delete: ' + error.message, 
-      confirmButtonColor:'#ff8800',
-      background:'#1e2330',
-      color:'#e8eaf0'
-    });
-  }
+  showCustomAlert('Theme Reset', 'Colors reset to default. Click "Save Theme Colors" to apply.', 'info');
 }
 
 /* ─── Upload Logo ─── */
 async function uploadLogo(){
   const file = document.getElementById('logoUpload').files[0];
-  if(!file){
-    Swal.fire({ icon:'warning', title:'No File', text:'Please select an image file', confirmButtonColor:'#ff8800', background:'#1e2330', color:'#e8eaf0' });
-    return;
-  }
+  if(!file){ showCustomAlert('No File', 'Please select an image file', 'warning'); return; }
   
   const fd = new FormData();
   fd.append('ajax_action', 'upload_logo');
   fd.append('logo', file);
-  
   const uploadBtn = event.target;
   const originalText = uploadBtn.textContent;
-  uploadBtn.disabled = true;
-  uploadBtn.textContent = '⏳ Uploading...';
+  uploadBtn.disabled = true; uploadBtn.textContent = '⏳ Uploading...';
   
   try {
     const res = await fetch('settings.php', { method: 'POST', body: fd });
     const data = await res.json();
     if(data.success){
-      Swal.fire({ icon:'success', title:'Logo Uploaded', text: data.message, confirmButtonColor:'#ff8800', background:'#1e2330', color:'#e8eaf0' })
-          .then(() => location.reload());
+      showCustomAlert('Logo Uploaded', data.message, 'success');
+      setTimeout(() => location.reload(), 1500);
     } else {
-      Swal.fire({ icon:'error', title:'Error', text: data.message, confirmButtonColor:'#ff8800', background:'#1e2330', color:'#e8eaf0' });
+      showCustomAlert('Error', data.message, 'error');
     }
   } catch (error) {
-    Swal.fire({ icon:'error', title:'Error', text:'Failed to upload logo: ' + error.message, confirmButtonColor:'#ff8800', background:'#1e2330', color:'#e8eaf0' });
+    showCustomAlert('Error', 'Failed to upload: ' + error.message, 'error');
   } finally {
-    uploadBtn.disabled = false;
-    uploadBtn.textContent = originalText;
+    uploadBtn.disabled = false; uploadBtn.textContent = originalText;
   }
 }
-
-/* ─── Database Backup ─── */
-function backupWithTimestamp() {
-  Swal.fire({
-    title: 'Create Backup?',
-    text: 'This will download a full database backup with timestamp in the filename.',
-    icon: 'question',
-    showCancelButton: true,
-    confirmButtonColor: '#00c853',
-    cancelButtonColor: '#5a6380',
-    confirmButtonText: 'Yes, Backup Now',
-    background: '#1e2330',
-    color: '#e8eaf0'
-  }).then((result) => {
-    if (result.isConfirmed) {
-      // Show loading
-      Swal.fire({
-        title: 'Creating Backup...',
-        text: 'Please wait while the backup is being generated.',
-        allowOutsideClick: false,
-        allowEscapeKey: false,
-        showConfirmButton: false,
-        willOpen: () => {
-          Swal.showLoading();
-        },
-        background: '#1e2330',
-        color: '#e8eaf0'
-      });
-      
-      // Trigger download with timestamp
-      window.location.href = '?action=backup_db';
-      
-      // Close loading after a moment
-      setTimeout(() => {
-        Swal.close();
-      }, 2000);
-    }
-  });
+/* ─── Receipt Width Helpers ─── */
+function autoCalcPrintable() {
+  const paper = parseFloat(document.getElementById('receiptWidthSelect').value) || 57;
+  // Standard thermal margin: ~9mm total (4.5mm each side for 57/58mm, similar for 80mm)
+  const printable = Math.max(30, paper - 9);
+  document.getElementById('receiptPrintableInput').value = printable;
+  updateReceiptPreview();
 }
 
-// Add event listener for backup link to show loading feedback
-document.querySelector('a[href="?action=backup_db"]')?.addEventListener('click', function(e) {
-  // Let the download proceed naturally
-  Swal.fire({
-    title: 'Backup Starting...',
-    text: 'Your database backup will download shortly.',
-    icon: 'info',
-    timer: 2000,
-    showConfirmButton: false,
-    background: '#1e2330',
-    color: '#e8eaf0'
+function updateReceiptPreview() {
+  const paperEl = document.getElementById('receiptWidthSelect');
+  const printableEl = document.getElementById('receiptPrintableInput');
+  const fontEl = document.querySelector('input[name="receipt_font_size"]');
+  const preview = document.getElementById('receiptPreview');
+  if (!preview) return;
+
+  const printableMm = parseFloat(printableEl.value) || 48;
+  const fontSize    = parseFloat(fontEl?.value) || 10;
+
+  preview.style.width     = printableMm + 'mm';
+  preview.style.maxWidth  = printableMm + 'mm';
+  preview.style.fontSize  = fontSize + 'px';
+}
+
+// Auto-update preview on any change
+['receiptWidthSelect', 'receiptPrintableInput'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('input', updateReceiptPreview);
+});
+const fsInput = document.querySelector('input[name="receipt_font_size"]');
+if (fsInput) fsInput.addEventListener('input', updateReceiptPreview);
+
+// Initialize preview on load
+document.addEventListener('DOMContentLoaded', function() {
+  if (document.getElementById('receiptPreview')) updateReceiptPreview();
+});
+/* ─── Database Backup ─── */
+function backupWithTimestamp() {
+  showCustomConfirm('Create Backup?', 'This will download a full database backup with timestamp in the filename.', () => {
+    window.location.href = '?action=backup_db';
   });
+}
+document.querySelector('a[href="?action=backup_db"]')?.addEventListener('click', function() {
+  showCustomAlert('Backup Starting...', 'Your database backup will download shortly.', 'info');
 });
 
 /* ─── Close modals on backdrop click ─── */
-document.getElementById('paymentModal').addEventListener('click', function(e){
-  if(e.target === this) closePaymentModal();
-});
-document.getElementById('keyModal').addEventListener('click', function(e){
-  if(e.target === this) closeKeyModal();
-});
+document.getElementById('paymentModal').addEventListener('click', function(e){ if(e.target === this) closePaymentModal(); });
+document.getElementById('keyModal').addEventListener('click', function(e){ if(e.target === this) closeKeyModal(); });
 
 /* ─── Handle URL tab parameter ─── */
 const urlTab = new URLSearchParams(window.location.search).get('tab');
-if(urlTab && ['general', 'payment', 'appearance', 'backup'].includes(urlTab)){
-  switchTab(urlTab);
-}
+if(urlTab && ['general', 'payment', 'appearance', 'backup'].includes(urlTab)) switchTab(urlTab);
 </script>

@@ -1,7 +1,7 @@
 <?php
 session_start();
 
-// Store some session data for the logout page (if needed)
+// some session data for the logout page (if needed)
 $_SESSION['logout_message'] = "You have been successfully logged out!";
 $_SESSION['logout_animation'] = true;
 

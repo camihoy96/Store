@@ -49,11 +49,15 @@ date_default_timezone_set('Asia/Manila');
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>St4nger POS</title>
 
-<!-- Favicon -->
-<link rel="icon" type="image/png" sizes="32x32" href="/Store/image/favicon/favicon-32x32.png">
-<link rel="icon" type="image/png" sizes="16x16" href="/Store/image/favicon/favicon-16x16.png">
-<link rel="apple-touch-icon" href="/Store/image/favicon/apple-touch-icon.png">
-<link rel="shortcut icon" href="/Store/image/favicon/favicon.ico">
+<!-- ===== FAVICON ===== -->
+<link rel="icon" type="image/png" sizes="96x96" href="/image/favicon/favicon-96x96.png?v=3">
+<link rel="icon" type="image/svg+xml" href="/image/favicon/favicon.svg?v=3">
+<link rel="shortcut icon" href="/image/favicon/favicon.svg?v=3">
+<link rel="apple-touch-icon" sizes="180x180" href="/image/favicon/apple-touch-icon.png?v=3">
+<link rel="manifest" href="/image/favicon/site.webmanifest">
+<meta name="msapplication-TileColor" content="#ff8800">
+<meta name="theme-color" content="#111318">
+<!-- ===== END FAVICON ===== -->
 
 <link rel="stylesheet" href="<?= $assetPath ?>css/bootstrap-icons.css">
 <script src="js/chart.js"></script>
@@ -427,6 +431,131 @@ body {
 .sidebar.show {
   display: flex !important;
 }
+/* ══════════════════════════════════════════════════════════════════════
+   📱 MOBILE RESPONSIVE ARCHITECTURE (Max 768px)
+   ══════════════════════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+    /* 1. Viewport Lock (Prevents black background bounce & address bar issues) */
+    html, body {
+        height: 100dvh !important;      /* Dynamic viewport height */
+        max-height: 100dvh !important;
+        overflow: hidden !important;
+    }
+
+    /* 2. Top Bar Adjustments */
+    .top-bar {
+        height: 48px !important;
+        padding: 0 6px !important;
+        gap: 4px !important;
+    }
+
+    /* 3. Logo Block Scaling */
+    .logo-block {
+        padding: 2px 8px !important;
+        min-height: 32px !important;
+    }
+    .logo-block .logo-img {
+        height: 36px !important;
+        max-width: 80px !important;
+    }
+    .logo-block .brand {
+        font-size: 11px !important;
+    }
+    .logo-block .sub {
+        display: none !important; /* Hide subtitle to save horizontal space */
+    }
+
+    /* 4. Clock & Address */
+    .top-clock {
+        font-size: 10px !important;
+        margin-left: 8px !important;
+    }
+    /* Hide the long business address on mobile to prevent layout breakage */
+    .top-bar > div[style*="margin-left:45px"] {
+        display: none !important;
+    }
+
+    /* 5. Top Icon Group */
+    .top-icon-group {
+        gap: 6px !important;
+    }
+    .top-icon, .menu-btn {
+        width: 32px !important;
+        height: 32px !important;
+    }
+    .top-icon img {
+        width: 18px !important;
+        height: 18px !important;
+    }
+
+    /* 6. Sidebar (Mobile Slide-out Overlay) */
+    .sidebar {
+        width: 85vw !important;
+        max-width: 280px !important;
+        left: -100% !important; /* Hidden by default */
+        transition: left 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+        z-index: 9000 !important;
+        box-shadow: 5px 0 20px rgba(0,0,0,0.7) !important;
+    }
+    .sidebar.show {
+        left: 0 !important; /* Slide in */
+    }
+    .sidebar a {
+        padding: 14px 16px !important;
+        font-size: 14px !important;
+    }
+
+    /* 7. Modals (Confirm Navigation & Logout) */
+    .confirm-box, .logout-modal {
+        width: 95vw !important;
+        max-width: 95vw !important;
+        padding: 20px 16px !important;
+        margin: 10px !important;
+    }
+    .confirm-box h3, .logout-modal h3 {
+        font-size: 16px !important;
+    }
+    .confirm-box p, .logout-modal p {
+        font-size: 12px !important;
+        line-height: 1.4 !important;
+    }
+    .confirm-btns, .logout-modal .lm-btns {
+        flex-direction: column !important;
+        gap: 8px !important;
+    }
+    .confirm-btn, .logout-modal .lm-btn {
+        width: 100% !important;
+        padding: 12px !important;
+        font-size: 14px !important;
+    }
+
+    /* 8. Cart Warning Badge */
+    .cart-warning-badge {
+        top: 55px !important;
+        right: 10px !important;
+        left: 10px !important;
+        width: auto !important;
+        max-width: none !important;
+        font-size: 11px !important;
+        padding: 10px 12px !important;
+        text-align: center;
+    }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   📱 EXTRA SMALL MOBILE (Max 480px)
+   ══════════════════════════════════════════════════════════════════════ */
+@media (max-width: 480px) {
+    .top-bar { height: 44px !important; }
+    .logo-block .brand { font-size: 10px !important; }
+    .top-clock { display: none !important; } /* Hide clock on very small screens */
+    
+    /* Make icons slightly larger for easier tapping on small screens */
+    .top-icon, .menu-btn {
+        width: 36px !important;
+        height: 36px !important;
+    }
+}
 </style>
 <style>
 :root {
@@ -513,9 +642,9 @@ body {
     <div class="top-icon" title="Profile" onclick="location.href='../profile/prof.php'">
       <img src="../image/icons/man.png" alt="Profile" style="width: 25px; height: 25px; object-fit:contain;">
     </div>
-    <div class="top-icon" title="Upload to Cloud" onclick="location.href='../manage/upload.php'">
-      <img src="../image/icons/upload.png" alt="Upload" style="width: 20px; height: 20px; object-fit:contain;">
-    </div>
+   <!-- <div class="top-icon" title="Upload to Cloud" onclick="location.href='../manage/upload.php'">
+     <!-- <img src="../image/icons/upload.png" alt="Upload" style="width: 20px; height: 20px; object-fit:contain;">
+ <!--   </div>
    <!-- <div class="top-icon" title="Bread Left" onclick="location.href='../manage/remain.php'">
       <img src="../image/icons/inventory.png" alt="Bread Left" style="width: 25px; height: 25px; object-fit:contain;">
     </div> -->
@@ -539,7 +668,7 @@ body {
     <img src="../image/icons/man.png" alt="Profile" style="width: 25px; height: 25px; object-fit:contain;">
     Manage Profile
   </a>
-  <a href="../manage/upload.php">
+ <!-- <a href="../manage/upload.php">
     <img src="../image/icons/upload.png" alt="Upload" style="width: 20px; height: 20px; object-fit:contain;">
     Upload to Cloud
   </a>
@@ -651,7 +780,7 @@ function closeLogoutModal() {
 }
 
 function confirmLogout() {
-  window.location.href = '/Store/logout.php';
+  window.location.href = '/../logout.php';
 }
 function toggleSidebar() {
   const sidebar = document.getElementById('sidebar');

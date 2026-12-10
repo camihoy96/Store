@@ -36,6 +36,12 @@ $priceLabel          = $systemSettings['price_label']           ?? 'Price';
 $qtyLabel            = $systemSettings['qty_label']             ?? 'Qty';
 $unitLabel           = $systemSettings['unit_label']            ?? 'Unit';
 $addButtonLabel      = $systemSettings['add_button_label']      ?? 'Add 🛒';
+$receiptWidth     = (float)($systemSettings['receipt_width']     ?? 57);  // paper width (mm)
+$receiptPrintable = (float)($systemSettings['receipt_printable'] ?? 48);  // printable area (mm)
+$receiptFontSize  = (float)($systemSettings['receipt_font_size'] ?? 10); 
+if ($receiptPrintable <= 0 || $receiptPrintable >= $receiptWidth) {
+    $receiptPrintable = max(40, $receiptWidth - 9);
+}
 // ─── FETCH PAYMENT METHODS ─────────────────────────────────────────────────────
 $paymentMethods = [];
 $result = $conn->query("SELECT * FROM payment_methods WHERE is_active = 1 ORDER BY display_order ASC");
@@ -43,29 +49,35 @@ while ($row = $result->fetch_assoc()) {
     $paymentMethods[] = $row;
 }
 
-// ─── LOAD PRODUCTS (EXCLUDE EXPIRED) ─────────────────────────────────────────────
+// ─── LOAD PRODUCTS (INCLUDE OUT OF STOCK & EXPIRED) ────────────────────────────────────────
 $products = [];
 $result = $conn->query(
     "SELECT p.id, CONCAT('P', p.id) AS code, p.name, p.price,
-            p.pieces, p.kg, p.measurement_type, p.image_path, p.brand, p.category,
-            COALESCE((SELECT SUM(quantity) FROM product_batches WHERE product_id = p.id AND status = 'active'), 0) AS total_quantity,
-            COALESCE((SELECT SUM(kg) FROM product_batches WHERE product_id = p.id AND status = 'active'), 0) AS total_kg,
-            (SELECT COUNT(*) FROM product_batches WHERE product_id = p.id AND status = 'active') AS batch_count
-     FROM products p
-     WHERE p.id IN (SELECT DISTINCT product_id FROM product_batches WHERE status = 'active')
-     ORDER BY p.category, p.name"
+    p.pieces, p.kg, p.measurement_type, p.image_path, p.brand, p.category,
+    -- Only sum ACTIVE stock so available quantity correctly shows as 0 for soldout/expired
+    COALESCE((SELECT SUM(quantity) FROM product_batches WHERE product_id = p.id AND status = 'active'), 0) AS total_quantity,
+    COALESCE((SELECT SUM(kg) FROM product_batches WHERE product_id = p.id AND status = 'active'), 0) AS total_kg,
+    -- Count all batches to ensure the product is included in the list
+    (SELECT COUNT(*) FROM product_batches WHERE product_id = p.id AND status IN ('active', 'soldout', 'expired')) AS batch_count
+    FROM products p
+    WHERE p.id IN (
+        SELECT DISTINCT product_id 
+        FROM product_batches 
+        WHERE status IN ('active', 'soldout', 'expired')
+    )
+    ORDER BY p.category, p.name"
 );
+
 if ($result) {
     while ($row = $result->fetch_assoc()) {
-        // Use aggregated totals from active batches
+        // Use aggregated totals from ACTIVE batches only
         $row['pieces'] = $row['total_quantity'] ?? 0;
         $row['kg'] = $row['total_kg'] ?? 0;
         $row['measurement_type'] = $row['measurement_type'] ?? 'pieces';
         
         // Fix image path
         if (!empty($row['image_path'])) {
-            if (strpos($row['image_path'], 'uploads/') === 0 || 
-                strpos($row['image_path'], 'product/') === 0) {
+            if (strpos($row['image_path'], 'uploads/') === 0 || strpos($row['image_path'], 'product/') === 0) {
                 // Already has correct prefix
             } else {
                 $row['image_path'] = 'uploads/' . $row['image_path'];
@@ -74,17 +86,14 @@ if ($result) {
             $row['image_path'] = 'image/sje.png';
         }
         
-        // Check if product has stock
-        $hasStock = ($row['measurement_type'] === 'kg') 
-            ? ($row['kg'] > 0) 
-            : ($row['pieces'] > 0);
-            
-        // Only show products with stock
-        if ($hasStock) {
-            $row['is_low_stock'] = ($row['measurement_type'] === 'kg')
-                ? ($row['kg'] < 5.0) : ($row['pieces'] < 5);
-            $products[] = $row;
-        }
+        // Check if product has ACTIVE stock
+        $hasStock = ($row['measurement_type'] === 'kg') ? ($row['kg'] > 0) : ($row['pieces'] > 0);
+        
+        // ALWAYS add to products array, but flag low/out of stock
+        $row['is_low_stock'] = $hasStock && (($row['measurement_type'] === 'kg') ? ($row['kg'] < 5.0) : ($row['pieces'] < 5));
+        $row['is_out_of_stock'] = !$hasStock;
+        
+        $products[] = $row;
     }
 }
 // Resolve the logo once — works from any page that includes this header.
@@ -119,15 +128,11 @@ date_default_timezone_set('Asia/Manila');
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>St4nger POS</title>
 <!-- ===== FAVICON ===== -->
-<link rel="icon" type="image/png" sizes="32x32" href="/Store/image/favicon/favicon-32x32.png">
-<link rel="icon" type="image/png" sizes="16x16" href="/Store/image/favicon/favicon-16x16.png">
-<link rel="apple-touch-icon" href="/Store/image/favicon/apple-touch-icon.png">
-<link rel="shortcut icon" href="/Store/image/favicon/favicon.ico">
-<!-- For Android Chrome -->
-<link rel="icon" type="image/png" sizes="192x192" href="/Store/image/favicon/android-chrome-192x192.png">
-<link rel="icon" type="image/png" sizes="512x512" href="/Store/image/favicon/android-chrome-512x512.png">
-<!-- Web App Manifest (if you have one) -->
-<link rel="manifest" href="/Store/image/favicon/site.webmanifest">
+<link rel="icon" type="image/png" sizes="96x96" href="/image/favicon/favicon-96x96.png?v=3">
+<link rel="icon" type="image/svg+xml" href="/image/favicon/favicon.svg?v=3">
+<link rel="shortcut icon" href="/image/favicon/favicon.svg?v=3">
+<link rel="apple-touch-icon" sizes="180x180" href="/image/favicon/apple-touch-icon.png?v=3">
+<link rel="manifest" href="/image/favicon/site.webmanifest">
 <meta name="msapplication-TileColor" content="#ff8800">
 <meta name="theme-color" content="#111318">
 <!-- ===== END FAVICON ===== -->
@@ -326,13 +331,13 @@ body {
   background: linear-gradient(180deg, #4a4a4a, #3a3a3a);
   color: #eee; border-radius: 5px; cursor: pointer;
   border: 1px solid #555; overflow: hidden;
-  display: flex; flex-direction: column; height: 110px;
+  display: flex; flex-direction: column; height: 120px;
   transition: border-color 0.15s, transform 0.1s; position: relative;
 }
 .menu-item:hover  { border-color: #ff8800; transform: translateY(-1px); }
 .menu-item.out    { opacity: 0.45; cursor: not-allowed; }
 .menu-item.low-s  { border-color: #cc8800; }
-.menu-item-img    { height: 60px; background-size: cover; background-position: center; background-color: #333; flex-shrink: 0; }
+.menu-item-img    { height: 55px; background-size: cover; background-position: center; background-color: #333; flex-shrink: 0; }
 .menu-item-info   { flex: 1; padding: 4px 5px; display: flex; flex-direction: column; justify-content: center; }
 .menu-item-name   { font-size: 10px; font-weight: 600; line-height: 1.2; color: #f0f0f0; }
 .menu-item-price  { font-size: 10px; color: #ffcc66; font-weight: 700; margin-top: 1px; }
@@ -759,31 +764,157 @@ body {
   #qrAccountName { font-size: 13px !important; }
   #qrAccountNumber { font-size: 12px !important; }
 }
-/* ══ PRINT RECEIPT ═══════════════════════════════════════════════════ */
+/* ══ PRINT RECEIPT — matches reprint.php exactly ═══════════════════ */
 @media print {
   body * { visibility: hidden !important; }
   #receipt, #receipt * { visibility: visible !important; }
+
+  /* Force Arial (matches reprint.php receipt body font) */
+  #receipt, #receipt * {
+    font-family: Arial, Helvetica, sans-serif !important;
+    box-sizing: border-box;
+  }
+
   #receipt {
     position: fixed !important;
-    left: 150% !important;
+    left: 50% !important;
     top: 0 !important;
     transform: translateX(-50%) !important;
-    width: <?= htmlspecialchars($systemSettings['receipt_width'] ?? '58') ?>mm !important;
-    font-family: 'Courier New', monospace;
-    font-size: 11px;
-    padding: 8px;
-    line-height: 1.4;
-    z-index: 99999 !important;
+    width: 58mm !important;
+    max-width: 58mm !important;
+    background: #fff !important;
+    color: #000 !important;
     margin: 0 !important;
-    background: white !important;
+    padding: 0 !important;
+    z-index: 99999 !important;
+    display: flex !important;
+    justify-content: center !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* The inner .receipt block: 48mm inside 58mm, centered */
+  #receipt > .receipt,
+  #receipt .receipt {
+    width: 48mm !important;
+    max-width: 48mm !important;
+    padding: 1mm 0 !important;
+    margin: 0 auto !important;
+    font-size: 9px !important;
+    font-weight: 600 !important;
+    line-height: 1.35 !important;
     color: #000 !important;
   }
-  #receipt .center { text-align: center; }
-  #receipt hr { border: none; border-top: 1px dashed #000; margin: 4px 0; }
-  #receipt h2 { font-size: 14px; margin-bottom: 2px; }
-  #receipt div { font-size: 11px; }
-  
-  /* Hide all modals and overlays during print */
+
+  /* Center block */
+  #receipt .center {
+    text-align: center !important;
+  }
+
+  /* Logo */
+  #receipt img {
+    display: block !important;
+    margin: 0 auto 4px !important;
+    max-width: 55% !important;
+    max-height: 18mm !important;
+    width: auto !important;
+    height: auto !important;
+  }
+
+  /* Brand name */
+  #receipt .brand {
+    font-size: 13px !important;
+    font-weight: 900 !important;
+    letter-spacing: 0.3px !important;
+    margin: 2px 0 0 !important;
+    line-height: 1.2 !important;
+    text-align: center !important;
+  }
+
+  /* Subtitle */
+  #receipt .subtitle {
+    font-size: 8px !important;
+    font-weight: 700 !important;
+    letter-spacing: 1.2px !important;
+    text-transform: uppercase !important;
+    margin-top: 1px !important;
+    text-align: center !important;
+  }
+
+  /* Address / phone block */
+  #receipt .meta {
+    font-size: 9px !important;
+    line-height: 1.4 !important;
+    margin-top: 4px !important;
+    text-align: center !important;
+  }
+
+  /* Dashed separator */
+  #receipt hr {
+    border: none !important;
+    border-top: 1px dashed #000 !important;
+    margin: 3px 0 !important;
+    width: 100% !important;
+  }
+
+  /* Meta rows (Date / Time / Cashier) */
+  #receipt .meta-row {
+    display: flex !important;
+    justify-content: space-between !important;
+    font-size: 9px !important;
+    font-weight: 700 !important;
+    margin: 0 !important;
+  }
+
+  /* Item rows (product name + amount) */
+  #receipt .item-row,
+  #receipt #r-items > div {
+    display: flex !important;
+    justify-content: space-between !important;
+    gap: 4px !important;
+    font-size: 9px !important;
+    font-weight: 500 !important;
+    margin: 1px 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Totals block */
+  #receipt .totals {
+    font-size: 10px !important;
+    font-weight: 700 !important;
+  }
+
+  #receipt .totals > div,
+  #receipt .totals div {
+    display: flex !important;
+    justify-content: space-between !important;
+    margin: 1px 0 !important;
+    font-weight: 700 !important;
+    font-size: 10px !important;
+    text-align: left !important;
+  }
+
+  /* Grand total row */
+  #receipt .totals .grand,
+  #receipt .grand {
+    font-weight: 900 !important;
+    font-size: 12px !important;
+    margin-top: 2px !important;
+    padding-top: 2px !important;
+    border-top: 1px dashed #000 !important;
+    display: flex !important;
+    justify-content: space-between !important;
+  }
+
+  /* Footer text */
+  #receipt .footer {
+    text-align: center !important;
+    font-size: 9px !important;
+    font-weight: 700 !important;
+    margin-top: 4px !important;
+  }
+
+  /* Hide all other UI on print */
   .modal-overlay,
   .success-modal-overlay,
   .logout-modal-overlay,
@@ -822,6 +953,248 @@ body {
   border-radius: 3px;
   vertical-align: middle;
 }
+/* ══════════════════════════════════════════════════════════════════════
+   📱 MOBILE RESPONSIVENESS (Tablets & Large Phones)
+   ══════════════════════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+    /* ── TOP BAR ── */
+    .top-bar {
+        padding: 0 6px;
+        gap: 4px;
+        height: 48px;
+    }
+    .logo-block {
+        padding: 2px 8px;
+        min-height: 32px;
+    }
+    .logo-block .logo-img {
+        height: 40px;
+        max-width: 80px;
+    }
+    .logo-block .brand { font-size: 11px; }
+    .logo-block .sub { font-size: 8px; }
+    .top-clock { font-size: 10px; margin-left: 8px; }
+    
+    /* Hide address text on mobile to save horizontal space */
+    .top-bar > div[style*="margin-left:45px"] { display: none !important; }
+    
+    .top-icon-group { gap: 4px; }
+    .top-icon, .menu-btn {
+        width: 32px; height: 32px; font-size: 12px;
+    }
+    .top-icon img { width: 16px !important; height: 16px !important; }
+
+    /* ── MAIN LAYOUT (Stack Vertically) ── */
+    .main-wrap { 
+        flex-direction: column !important; 
+    }
+
+    /* ── MENU PANEL (Products) - Placed at the TOP ── */
+    .menu-panel { 
+        order: 1 !important;
+        flex: 1 !important; 
+        min-height: 0 !important; 
+    }
+    .cat-tabs { padding: 0 4px; }
+    .cat-tab { padding: 8px 12px; font-size: 11px; }
+    .sub-bar { padding: 4px 6px; gap: 4px; }
+    .search-input { font-size: 11px; padding: 5px 8px; }
+    
+    /* Menu Grid - Smaller items for mobile touch */
+    .menu-grid {
+        grid-template-columns: repeat(auto-fill, minmax(95px, 1fr));
+        gap: 4px; padding: 4px;
+    }
+    .menu-item { height: 105px; }
+    .menu-item-img { height: 45px; }
+    .menu-item-info { padding: 3px 4px; }
+    .menu-item-name { font-size: 9px; }
+    .menu-item-price { font-size: 9px; }
+    .menu-item-qty { font-size: 8px; }
+
+    /* ── ORDER PANEL (Cart) - Placed at the BOTTOM ── */
+    .order-panel {
+        order: 2 !important; /* Forces cart to the bottom */
+        width: 100% !important;
+        max-height: 45vh !important; /* Gives a bit more room for the cart at the bottom */
+        border-right: none !important;
+        border-top: 2px solid #888 !important; /* Move border to top since it's at the bottom */
+        border-bottom: none !important;
+        flex-shrink: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+    .order-type { padding: 6px; font-size: 12px; }
+    .order-footer { padding: 8px; }
+    .total-amount { font-size: 20px; }
+    .pay-btns { gap: 4px; }
+    .pay-btn { padding: 8px 2px; font-size: 11px; }
+    .pay-btn .icon { font-size: 14px; }
+
+    /* ── HIDE CUSTOM PRODUCT STRIP ON MOBILE ── */
+    .custom-strip { display: none !important; }
+
+    /* ── CUSTOMER BAR ── */
+    .customer-bar { font-size: 10px; padding: 4px 8px; }
+
+    /* ── STATUS BAR ── */
+    .status-bar {
+        height: 24px; font-size: 9px; padding: 2px 6px;
+        gap: 8px; overflow-x: auto; white-space: nowrap;
+    }
+    .status-bar span { padding-right: 8px; }
+    /* Hide less important keyboard hints on mobile */
+    .status-bar span:nth-child(n+6) { display: none; }
+
+    /* ── MODALS (Prevent horizontal overflow on phones) ── */
+    .pay-modal, .success-modal, .logout-modal, .confirm-box, .err-modal {
+        width: 95vw !important; max-width: 95vw !important; margin: 10px;
+    }
+    #walletModal .pay-modal { width: 98vw !important; max-width: 98vw !important; }
+
+    /* QR Card responsive adjustments */
+    #qrCard > div { flex-direction: column !important; }
+    #qrCard > div > div:first-child {
+        border-right: none !important; border-bottom: 1px solid #eee !important;
+        min-width: auto !important; padding: 12px !important;
+    }
+    #qrCard > div > div:first-child > div { width: 140px !important; height: 140px !important; }
+    #qrCard > div > div:last-child { padding: 12px !important; min-width: auto !important; }
+    #qrLogoText { font-size: 18px !important; }
+    #qrAccountName { font-size: 13px !important; }
+    #qrAccountNumber { font-size: 12px !important; }
+
+    /* Split payment QR adjustments */
+    #splitQrContainer > div > div { flex-direction: column !important; }
+    #splitQrContainer > div > div > div:first-child {
+        border-right: none !important; border-bottom: 1px solid #eee !important; min-width: auto !important;
+    }
+    #splitQrContainer > div > div > div:first-child > div { width: 120px !important; height: 120px !important; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   📱 EXTRA SMALL MOBILE (Small Phones < 480px)
+   ══════════════════════════════════════════════════════════════════════ */
+@media (max-width: 480px) {
+    .top-bar { height: 44px; }
+    .logo-block .brand { font-size: 10px; }
+    .logo-block .sub { display: none; } /* Hide subtitle to save space */
+    .top-clock { display: none; } /* Hide clock to save space */
+    
+    .menu-grid {
+        grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+        gap: 3px;
+    }
+    .menu-item { height: 95px; }
+    .menu-item-img { height: 40px; }
+    .menu-item-name { font-size: 8px; }
+    .menu-item-price { font-size: 8px; }
+}
+/* ══════════════════════════════════════════════════════════════════════
+   📱 MOBILE CUSTOM PRODUCT MODAL STYLES
+   ══════════════════════════════════════════════════════════════════════ */
+
+/* Hide the mobile button on desktop */
+.mobile-add-custom-btn {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    /* Show the button and adjust sub-bar for mobile */
+    .sub-bar {
+        flex-wrap: wrap;
+    }
+    .search-input {
+        flex: 1;
+        min-width: 0; /* Prevents overflow */
+    }
+    .mobile-add-custom-btn {
+        display: flex !important;
+        align-items: center;
+        gap: 4px;
+        background: linear-gradient(180deg, #ff9900, #cc6600);
+        color: white;
+        border: none;
+        border-radius: 4px;
+        padding: 6px 10px;
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+    .mobile-add-custom-btn:hover {
+        filter: brightness(1.1);
+    }
+
+    /* Modal Box Styling for Mobile */
+    .mobile-custom-modal-box {
+        background: #2a2a2a;
+        border: 2px solid #ff8800;
+        border-radius: 8px;
+        width: 95vw;
+        max-width: 400px;
+        color: #f0f0f0;
+        box-shadow: 0 12px 40px rgba(0,0,0,0.8);
+    }
+    .mobile-custom-modal-box .modal-title-bar {
+        background: linear-gradient(180deg, #ff9900, #ff6600);
+        padding: 10px 14px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-radius: 6px 6px 0 0;
+    }
+    .mobile-custom-modal-box .modal-title-bar span {
+        font-weight: 700;
+        font-size: 13px;
+        color: white;
+    }
+    .mobile-custom-modal-box .modal-body {
+        padding: 16px;
+    }
+    .mobile-custom-modal-box .form-group {
+        margin-bottom: 12px;
+    }
+    .mobile-custom-modal-box .form-group label {
+        font-size: 11px;
+        color: #ccc;
+        font-weight: 600;
+        margin-bottom: 4px;
+        display: block;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+    .mobile-custom-modal-box .form-input {
+        background: #444;
+        border: 1.5px solid #666;
+        color: #fff;
+        border-radius: 4px;
+        padding: 8px 10px;
+        font-size: 13px;
+        width: 100%;
+        box-sizing: border-box;
+    }
+    .mobile-custom-modal-box .form-input:focus {
+        outline: none;
+        border-color: #ff8800;
+        background: #555;
+    }
+    .mobile-custom-modal-box .form-row {
+        display: flex;
+        gap: 8px;
+    }
+    .mobile-custom-modal-box .form-row .form-group {
+        flex: 1;
+    }
+    .mobile-custom-modal-box .btn-custom-add.mobile-full-width {
+        width: 100%;
+        padding: 12px;
+        font-size: 14px;
+        margin-top: 8px;
+        border-radius: 6px;
+    }
+}
 </style>
 </head>
 <body>
@@ -858,9 +1231,9 @@ body {
 </div>
     <div class="top-icon" title="Records"    onclick="location.href='manage/transaction.php'"><img src="image/icons/mail-attachment.png" alt="Records" style="width: 20px; height: 20px; object-fit:contain;"></div>
     <div class="top-icon" title="Profile"    onclick="location.href='profile/prof.php'"><img src="image/icons/man.png" alt="Profile" style="width: 25px; height: 25px; object-fit:contain;"></div>
-     <div class="top-icon" title="Upload to Cloud" onclick="location.href='manage/upload.php'">
-    <img src="image/icons/upload.png" alt="Upload" style="width: 20px; height: 20px; object-fit:contain;">
-  </div>
+    <!-- <div class="top-icon" title="Upload to Cloud" onclick="location.href='manage/upload.php'">
+  <!--  <img src="image/icons/upload.png" alt="Upload" style="width: 20px; height: 20px; object-fit:contain;">
+ <!-- </div>
    <!-- <div class="top-icon" title="Bread Left" onclick="location.href='manage/remain.php'"><img src="image/icons/inventory.png" alt="Bread Left" style="width: 25px; height: 25px; object-fit:contain;"></div> -->
     <div class="top-icon" title="Login"      onclick="openDashLogin()"><img src="image/icons/login.png" alt="Login" style="width: 25px; height: 25px; object-fit:contain;"></div>
     <div class="top-icon" title="Logout" onclick="openLogoutModal()"><img src="image/icons/power.png" alt="Logout" style="width: 20px; height: 20px; object-fit:contain;"></div>
@@ -871,7 +1244,7 @@ body {
 <div class="sidebar" id="sidebar">
   <a href="manage/transaction.php"><img src="image/icons/mail-attachment.png" alt="Records" style="width: 20px; height: 20px; object-fit:contain;"> &nbsp;Manage Records</a>
   <a href="profile/prof.php"><img src="image/icons/man.png" alt="Profile" style="width: 25px; height: 25px; object-fit:contain;"> &nbsp;Manage Profile</a>
-  <a href="manage/upload.php">
+  <!-- <a href="manage/upload.php">
   <img src="image/icons/upload.png" alt="Upload" style="width: 20px; height: 20px; object-fit:contain;"> &nbsp;Upload to Cloud
 </a>
   <!-- <a href="manage/remain.php"><img src="image/icons/inventory.png" alt="Bread Left" style="width: 25px; height: 25px; object-fit:contain;"> &nbsp;Record Bread Left</a> -->
@@ -913,6 +1286,10 @@ body {
     <span class="hint-key" style="margin-top:2px;">F3</span>
   </button>
         <?php endif; ?>
+        <button class="pay-btn more" onclick="openSplitModal()" style="background: linear-gradient(180deg, #4a90e2, #357abd);">
+  <span class="icon">🔀</span><span>Split</span>
+  <span class="hint-key" style="margin-top:2px;">F4</span>
+</button>
         <button class="pay-btn more" onclick="promptClearCart()">
   <span class="icon">✕</span><span>Clear</span>
   <span class="hint-key" style="margin-top:2px;">F2</span>
@@ -933,10 +1310,12 @@ body {
       <?php endforeach; ?>
     </div>
     <div class="sub-bar">
-      <input type="text" class="search-input" id="searchInput"
-             placeholder="🔍  Search by name or code…"
-             oninput="filterProducts()" autofocus>
-    </div>
+    <input type="text" class="search-input" id="searchInput"
+    placeholder="🔍  Search by name or code…"
+    oninput="filterProducts()" autofocus>
+    <!-- Mobile Only: Add Custom Button -->
+    <button class="mobile-add-custom-btn" onclick="openMobileCustomModal()">➕ Add Custom</button>
+</div>
     <div class="menu-grid" id="menuGrid"></div>
 
    <!-- Custom product strip -->
@@ -1001,6 +1380,7 @@ body {
   <span>Help <span class="hint-key">F1</span></span>
   <span>Pay: <span class="hint-key">Enter</span></span>
   <span>E-Wallet: <span class="hint-key">F3</span></span>
+  <span>Split: <span class="hint-key">F4</span></span>  
   <span>Cancel: <span class="hint-key">F2</span></span>
   <span>Custom: <span class="hint-key">F8</span> focus · <span class="hint-key">F9</span> add</span>
   <span>Search Input: <span class="hint-key">F5</span></span>
@@ -1012,12 +1392,8 @@ body {
   <div class="receipt">
     <!-- Header -->
     <div class="center">
-      <?php if (!empty($logoPath) && file_exists(__DIR__ . '/' . ltrim($logoPath, '/'))): ?>
-        <img src="/Store/<?= htmlspecialchars(ltrim($logoPath, '/')) ?>" alt="Logo" class="logo-img">
-      <?php else: ?>
     <img src="image/logo.png" alt="Logo"
          style="display: block; margin: 0 auto 4px; max-width: 55%; max-height: 18mm; width: auto; height: auto;">
-<?php endif; ?>
       <div class="brand"><?= htmlspecialchars($businessName) ?></div>
       <?php if (!empty($businessSubtitle)): ?>
         <div class="subtitle"><?= htmlspecialchars($businessSubtitle) ?></div>
@@ -1075,74 +1451,69 @@ body {
 </div>
   </div>
 </div>
-
-<!-- ══ E-WALLET PAYMENT MODAL ════════════════════════════════════════ -->
+<!-- ══ PAYMENT MODAL (HYBRID: Direct E-wallet / 2-Step Bank) ════════════════════════════════════════ -->
 <div class="modal-overlay" id="walletModal">
   <div class="pay-modal" style="width: 600px; max-width: 95vw; max-height: 90vh;">
     <div class="pay-modal-title">
-      <span id="walletModalTitle">E-WALLET PAYMENT</span>
+      <span id="walletModalTitle">SELECT PAYMENT METHOD</span>
       <button class="modal-x" onclick="closeWalletModal()">✕</button>
     </div>
     <div class="pay-modal-body" style="max-height: calc(90vh - 60px); overflow-y: auto; padding: 16px;">
       <div class="pm-summary" id="wmSummary"></div>
       
+           <!-- Step 1: Payment Method (E-wallets direct, or Bank Transfer trigger) -->
       <div class="pm-row">
         <span class="pm-label">Payment Method</span>
-        <div style="display:flex;gap:6px;flex:1;">
-          <select class="pm-input" id="wmProvider" onchange="updateWalletHints()" style="flex:1;">
-            <option value="">-- Select Payment --</option>
-            <?php foreach ($paymentMethods as $pm): ?>
-            <option value="<?= htmlspecialchars($pm['provider']) ?>"
-                    data-qr="<?= htmlspecialchars($pm['qr_code_path'] ?? '') ?>"
-                    data-name="<?= htmlspecialchars($pm['name']) ?>"
-                    data-account-name="<?= htmlspecialchars($pm['account_name'] ?? '') ?>"
-                    data-account-number="<?= htmlspecialchars($pm['account_number'] ?? '') ?>">
-              <?= htmlspecialchars($pm['name']) ?>
-            </option>
-            <?php endforeach; ?>
-          </select>
-          <button type="button" id="btnShowQR" onclick="toggleQRCode()"
-                  style="padding:7px 12px;background:linear-gradient(180deg,#4a90e2,#357abd);
-                         color:white;border:none;border-radius:4px;font-size:11px;
-                         font-weight:600;cursor:pointer;white-space:nowrap;display:none;">
-            📷 Show QR
-          </button>
-        </div>
+        <select class="pm-input" id="wmProvider" onchange="handlePaymentSelection()" style="flex:1; font-weight:700;">
+          <option value="">-- Select Payment Method --</option>
+          <!-- Populated dynamically by JavaScript -->
+        </select>
+        <button type="button" id="btnShowQR" onclick="toggleQRCode()"
+                style="padding:7px 12px;background:linear-gradient(180deg,#4a90e2,#357abd);
+                       color:white;border:none;border-radius:4px;font-size:11px;
+                       font-weight:600;cursor:pointer;white-space:nowrap;display:none;margin-left:6px;">
+          📷 Show QR
+        </button>
       </div>
-
-     <!-- QR Card - HORIZONTAL LAYOUT with full-size QR -->
-<div id="qrContainer" style="display:none;margin:4px 0 12px;">
-  <div id="qrCard" style="border-radius:12px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.2);width:100%;">
-    <div style="display:flex;flex-direction:row;align-items:stretch;">
-      <!-- Left: QR Code - Full size -->
-      <div style="flex:0 0 auto;background:white;padding:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-right:1px solid #eee;min-width:220px;">
-        <div style="width:200px;height:200px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:white;border-radius:10px;border:3px solid #eee;">
-          <img id="qrImage" src="" alt="QR Code" style="width:100%;height:100%;object-fit:contain;display:none;">
-          <div id="qrPlaceholder" style="text-align:center;padding:10px;">
-            <div style="font-size:46px;">📱</div>
-            <div style="font-size:10px;color:#aaa;margin-top:6px;line-height:1.5;">No QR configured<br>Upload in Settings</div>
+      <!-- Step 2: Specific Bank (Hidden until "Bank Transfer" is chosen) -->
+      <div class="pm-row" id="wmBankRow" style="display:none;">
+        <span class="pm-label">Select Bank</span>
+        <select class="pm-input" id="wmBankProvider" onchange="updateBankDetails()" style="flex:1; font-weight:700;">
+          <option value="">-- Select Specific Bank --</option>
+          <!-- Populated dynamically by JavaScript -->
+        </select>
+      </div>
+      <!-- QR Card - HORIZONTAL LAYOUT -->
+      <div id="qrContainer" style="display:none;margin:4px 0 12px;">
+        <div id="qrCard" style="border-radius:12px;overflow:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.2);width:100%;">
+          <div style="display:flex;flex-direction:row;align-items:stretch;">
+            <!-- Left: QR Code -->
+            <div style="flex:0 0 auto;background:white;padding:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;border-right:1px solid #eee;min-width:220px;">
+              <div style="width:200px;height:200px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:white;border-radius:10px;border:3px solid #eee;">
+                <img id="qrImage" src="" alt="QR Code" style="width:100%;height:100%;object-fit:contain;display:none;">
+                <div id="qrPlaceholder" style="text-align:center;padding:10px;">
+                  <div style="font-size:46px;">📱</div>
+                  <div style="font-size:10px;color:#aaa;margin-top:6px;line-height:1.5;">No QR configured<br>Upload in Settings</div>
+                </div>
+              </div>
+              <div id="qrAmountLabel" style="margin-top:10px;font-size:20px;font-weight:900;color:#006600;"></div>
+            </div>
+            <!-- Right: Account Details -->
+            <div style="flex:1;padding:16px 20px;background:#f8f8f8;display:flex;flex-direction:column;justify-content:center;min-width:160px;">
+              <div style="font-size:11px;color:#888;text-transform:uppercase;letter-spacing:1px;font-weight:600;margin-bottom:4px;">📱 Scan to Pay</div>
+              <div id="qrLogoText" style="font-size:22px;font-weight:900;color:#222;letter-spacing:0.5px;"></div>
+              <div id="qrAccountName" style="font-size:15px;font-weight:700;color:#444;margin-top:4px;"></div>
+              <div id="qrAccountNumber" style="font-size:14px;font-weight:600;color:#666;margin-top:3px;letter-spacing:0.5px;"></div>
+              <div style="margin-top:8px;font-size:11px;color:#888;">Scan with <strong id="qrScanLabel" style="color:#222;">app</strong></div>
+              <button type="button" onclick="toggleQRCode()" style="margin-top:10px;padding:5px 20px;background:linear-gradient(135deg,#666,#444);color:white;border:none;border-radius:4px;font-size:11px;font-weight:600;cursor:pointer;align-self:flex-start;transition:background 0.15s;">✕ Hide QR</button>
+            </div>
           </div>
         </div>
-        <div id="qrAmountLabel" style="margin-top:10px;font-size:20px;font-weight:900;color:#006600;"></div>
       </div>
-      <!-- Right: Account Details -->
-      <div style="flex:1;padding:16px 20px;background:#f8f8f8;display:flex;flex-direction:column;justify-content:center;min-width:160px;">
-        <div style="font-size:11px;color:#888;text-transform:uppercase;letter-spacing:1px;font-weight:600;margin-bottom:4px;">📱 Scan to Pay</div>
-        <div id="qrLogoText" style="font-size:22px;font-weight:900;color:#222;letter-spacing:0.5px;"></div>
-        <div id="qrAccountName" style="font-size:15px;font-weight:700;color:#444;margin-top:4px;"></div>
-        <div id="qrAccountNumber" style="font-size:14px;font-weight:600;color:#666;margin-top:3px;letter-spacing:0.5px;"></div>
-        <div style="margin-top:8px;font-size:11px;color:#888;">Scan with <strong id="qrScanLabel" style="color:#222;">e-wallet</strong> app</div>
-        <button type="button" onclick="toggleQRCode()" style="margin-top:10px;padding:5px 20px;background:linear-gradient(135deg,#666,#444);color:white;border:none;border-radius:4px;font-size:11px;font-weight:600;cursor:pointer;align-self:flex-start;transition:background 0.15s;">✕ Hide QR</button>
-      </div>
-    </div>
-    <div id="qrCardHeader" style="display:none;"></div>
-  </div>
-</div>
 
       <div class="pm-row">
         <span class="pm-label">Ref. No.</span>
-        <input type="text" class="pm-input" id="wmRefNo"
-               placeholder="Enter transaction reference" maxlength="50">
+        <input type="text" class="pm-input" id="wmRefNo" placeholder="Enter transaction reference" maxlength="50">
       </div>
       <div class="pm-row">
         <span class="pm-label">Amount <?= $currencySymbol ?></span>
@@ -1150,15 +1521,89 @@ body {
       </div>
       <div class="pm-change" id="wmStatus">Awaiting confirmation</div>
       <div class="pm-btns">
-        <button class="pm-btn cancel" onclick="closeWalletModal()">
-  Cancel <span class="hint-key" style="margin-left:6px;">Esc</span>
-</button>
-        <button type="button" class="pm-btn proceed" onclick="processWalletPayment()">
-  ✓ Confirm <span class="hint-key" style="margin-left:6px;">Enter</span>
-</button>
+        <button class="pm-btn cancel" onclick="closeWalletModal()">Cancel <span class="hint-key" style="margin-left:6px;">Esc</span></button>
+        <button type="button" class="pm-btn proceed" onclick="processWalletPayment()">✓ Confirm <span class="hint-key" style="margin-left:6px;">Enter</span></button>
       </div>
       <div style="margin-top:10px;font-size:10px;color:#888;text-align:center;">
         💡 Ensure customer payment is completed before confirming.
+      </div>
+    </div>
+  </div>
+</div>
+<!-- ══ SPLIT PAYMENT MODAL ════════════════════════════════════════════ -->
+<div class="modal-overlay" id="splitModal">
+  <div class="pay-modal" style="width: 550px; max-width: 95vw;">
+    <div class="pay-modal-title" style="background: linear-gradient(180deg, #4a90e2, #357abd);">
+      <span>🔀 SPLIT PAYMENT</span>
+      <button class="modal-x" onclick="closeSplitModal()">✕</button>
+    </div>
+    <div class="pay-modal-body">
+      <div class="pm-summary" id="splitSummary"></div>
+      <!-- Step 1: Cash -->
+      <div style="background:#f0f8ff; padding:12px; border-radius:6px; margin-bottom:12px; border:1px solid #cce5ff;">
+        <div style="font-weight:700; font-size:12px; color:#0056b3; margin-bottom:8px;">💵 Step 1: Cash Payment</div>
+        <div class="pm-row" style="margin-bottom:0;">
+          <span class="pm-label">Amount</span>
+          <input type="number" class="pm-input" id="splitCashAmount" placeholder="0.00" oninput="calcSplitRemaining()" style="font-weight:700; color:#0056b3;">
+        </div>
+      </div>
+      <!-- Step 2: E-Wallet / Bank -->
+      <div style="background:#fff8f0; padding:12px; border-radius:6px; margin-bottom:12px; border:1px solid #ffe5cc;">
+        <div style="font-weight:700; font-size:12px; color:#cc5500; margin-bottom:8px;">📱 Step 2: E-Wallet / Bank (Remaining Balance)</div>
+        <div class="pm-row" style="margin-bottom:4px;">
+          <span class="pm-label">Method</span>
+          <select class="pm-input" id="splitWalletProvider" onchange="handleSplitProviderChange()" style="font-weight:700; color:#cc5500;">
+            <option value="">-- Select Provider --</option>
+          </select>
+          <button type="button" id="splitBtnShowQR" onclick="toggleSplitQR()"
+                  style="padding:7px 12px;background:linear-gradient(180deg,#4a90e2,#357abd);
+                         color:white;border:none;border-radius:4px;font-size:11px;
+                         font-weight:600;cursor:pointer;white-space:nowrap;display:none;margin-left:6px;">
+            📷 Show QR
+          </button>
+        </div>
+        <div class="pm-row" id="splitRefRow" style="display:none; margin-bottom:4px;">
+          <span class="pm-label">Ref. No.</span>
+          <input type="text" class="pm-input" id="splitRefNo" placeholder="Transaction Reference" maxlength="50" oninput="validateSplitPayment()">
+        </div>
+        <!-- QR Card for Split Payment -->
+        <div id="splitQrContainer" style="display:none; margin-top:8px;">
+          <div style="border-radius:8px; overflow:hidden; box-shadow:0 2px 10px rgba(0,0,0,0.1); width:100%; background:white;">
+            <div style="display:flex; flex-direction:row; align-items:stretch;">
+              <!-- Left: QR Code -->
+              <div style="flex:0 0 auto; background:white; padding:12px; display:flex; flex-direction:column; align-items:center; justify-content:center; border-right:1px solid #eee; min-width:160px;">
+                <div style="width:140px; height:140px; display:flex; align-items:center; justify-content:center; overflow:hidden; background:white; border-radius:6px; border:2px solid #eee;">
+                  <img id="splitQrImage" src="" alt="QR Code" style="width:100%; height:100%; object-fit:contain; display:none;">
+                  <div id="splitQrPlaceholder" style="text-align:center; padding:10px;">
+                    <div style="font-size:32px;">📱</div>
+                    <div style="font-size:9px; color:#aaa; margin-top:4px; line-height:1.4;">No QR configured</div>
+                  </div>
+                </div>
+                <div id="splitQrAmountLabel" style="margin-top:8px; font-size:16px; font-weight:900; color:#006600;"></div>
+              </div>
+              <!-- Right: Account Details -->
+              <div style="flex:1; padding:12px 16px; background:#f8f8f8; display:flex; flex-direction:column; justify-content:center; min-width:140px;">
+                <div style="font-size:10px; color:#888; text-transform:uppercase; letter-spacing:1px; font-weight:600; margin-bottom:4px;">📱 Scan to Pay</div>
+                <div id="splitQrLogoText" style="font-size:18px; font-weight:900; color:#222; letter-spacing:0.5px;"></div>
+                <div id="splitQrAccountName" style="font-size:13px; font-weight:700; color:#444; margin-top:4px;"></div>
+                <div id="splitQrAccountNumber" style="font-size:12px; font-weight:600; color:#666; margin-top:2px; letter-spacing:0.5px;"></div>
+                <div style="margin-top:6px; font-size:10px; color:#888;">Scan with <strong id="splitQrScanLabel" style="color:#222;">app</strong></div>
+                <button type="button" onclick="toggleSplitQR()" style="margin-top:8px; padding:4px 16px; background:linear-gradient(135deg,#666,#444); color:white; border:none; border-radius:4px; font-size:10px; font-weight:600; cursor:pointer; align-self:flex-start;">✕ Hide QR</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- Totals -->
+      <div style="display:flex; justify-content:space-between; font-size:14px; font-weight:700; margin-bottom:12px; padding:10px; background:#2a2a2a; color:#fff; border-radius:6px;">
+        <span>Total: <span id="splitTotalDisplay">0.00</span></span>
+        <span style="color:#ffcc66;">Remaining: <span id="splitRemainingDisplay">0.00</span></span>
+      </div>
+      <div class="pm-btns">
+        <button class="pm-btn cancel" onclick="closeSplitModal()">Cancel</button>
+        <button type="button" class="pm-btn proceed" id="btnCompleteSplit" onclick="processSplitPayment()" disabled style="background: linear-gradient(180deg, #4a90e2, #357abd);">
+          ✓ Complete Split Payment
+        </button>
       </div>
     </div>
   </div>
@@ -1209,6 +1654,7 @@ body {
           <tr style="border-bottom:1px solid #f0f0f0;"><td style="padding:7px 10px;"><span style="background:#333;color:#1ffa02;font-family:monospace;padding:3px 8px;border-radius:3px;font-size:11px;font-weight:700;">Enter</span></td><td style="padding:7px 10px;font-weight:600;">Cash Payment</td><td style="padding:7px 10px;color:#666;">Opens the cash payment modal</td></tr>
           <tr style="border-bottom:1px solid #f0f0f0;background:#fafafa;"><td style="padding:7px 10px;"><span style="background:#333;color:#1ffa02;font-family:monospace;padding:3px 8px;border-radius:3px;font-size:11px;font-weight:700;">F2</span></td><td style="padding:7px 10px;font-weight:600;">Clear / Cancel</td><td style="padding:7px 10px;color:#666;">Clears all items from the current order</td></tr>
           <tr style="border-bottom:1px solid #f0f0f0;"><td style="padding:7px 10px;"><span style="background:#333;color:#1ffa02;font-family:monospace;padding:3px 8px;border-radius:3px;font-size:11px;font-weight:700;">F3</span></td><td style="padding:7px 10px;font-weight:600;">E-Wallet Payment</td><td style="padding:7px 10px;color:#666;">Opens GCash / Maya / GrabPay payment modal</td></tr>
+          <tr style="border-bottom:1px solid #f0f0f0;"><td style="padding:7px 10px;"><span style="background:#333;color:#1ffa02;font-family:monospace;padding:3px 8px;border-radius:3px;font-size:11px;font-weight:700;">F4</span></td><td style="padding:7px 10px;font-weight:600;">Split Payment</td><td style="padding:7px 10px;color:#666;">Opens the split payment modal</td></tr>
           <tr style="border-bottom:1px solid #f0f0f0;background:#fafafa;"><td style="padding:7px 10px;"><span style="background:#333;color:#1ffa02;font-family:monospace;padding:3px 8px;border-radius:3px;font-size:11px;font-weight:700;">F5</span></td><td style="padding:7px 10px;font-weight:600;">Focus Search</td><td style="padding:7px 10px;color:#666;">Jumps focus to the product search bar</td></tr>
           <tr style="border-bottom:1px solid #f0f0f0;"><td style="padding:7px 10px;"><span style="background:#333;color:#1ffa02;font-family:monospace;padding:3px 8px;border-radius:3px;font-size:11px;font-weight:700;">F8</span></td><td style="padding:7px 10px;font-weight:600;">Custom Product</td><td style="padding:7px 10px;color:#666;">Focuses the custom product name input</td></tr>
           <tr style="border-bottom:1px solid #f0f0f0;"><td style="padding:7px 10px;"><span style="background:#333;color:#1ffa02;font-family:monospace;padding:3px 8px;border-radius:3px;font-size:11px;font-weight:700;">F9</span></td><td style="padding:7px 10px;font-weight:600;">Add Custom Product</td><td style="padding:7px 10px;color:#666;">Adds the custom product currently filled in the strip</td></tr>
@@ -1302,6 +1748,54 @@ body {
       <button class="confirm-btn void" onclick="confirmClearCart()">✕ Yes, Clear Cart</button>
     </div>
   </div>
+</div>
+<!-- ══ MOBILE CUSTOM PRODUCT MODAL ════════════════════════════════════════ -->
+<div class="modal-overlay" id="mobileCustomModal" onclick="if(event.target===this)closeMobileCustomModal()">
+    <div class="mobile-custom-modal-box">
+        <div class="modal-title-bar">
+            <span>➕ Add Custom Product</span>
+            <button class="modal-x" onclick="closeMobileCustomModal()">✕</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label>Custom Name</label>
+                <input type="text" class="form-input" id="m_ciName" placeholder="Enter product name…">
+            </div>
+            <?php if ($enableBreadType == '1'): ?>
+            <div class="form-group">
+                <label>Bread Type</label>
+                <select class="form-input" id="m_ciType" onchange="m_ciPriceFromType()">
+                    <option value="" data-price="0">-- Select Bread Type --</option>
+                    <?php foreach ($breads as $b): ?>
+                    <option value="<?= htmlspecialchars($b['name']) ?>" data-price="<?= htmlspecialchars($b['price']) ?>">
+                        <?= htmlspecialchars($b['name']) ?> (<?= $currencySymbol ?><?= number_format($b['price'],2) ?>)
+                    </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <?php endif; ?>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Price (<?= $currencySymbol ?>)</label>
+                    <input type="number" class="form-input" id="m_ciPrice" placeholder="0.00" min="0" step="0.01">
+                </div>
+                <div class="form-group">
+                    <label>Qty</label>
+                    <input type="number" class="form-input" id="m_ciQty" placeholder="1" min="1" step="1" value="1">
+                </div>
+                <div class="form-group">
+                    <label>Unit</label>
+                    <select class="form-input" id="m_ciUnit">
+                        <option value="pcs">Pieces</option>
+                        <option value="kg">Kilograms</option>
+                    </select>
+                </div>
+            </div>
+            
+            <button type="button" class="btn-custom-add mobile-full-width" onclick="addMobileCustomProduct()">Add to Cart 🛒</button>
+        </div.>
+    </div>
 </div>
 <!-- ══════════════════════════════════════════════════════════════════
      JAVASCRIPT
@@ -1417,28 +1911,36 @@ let checkout = [], currentCategory = 'ALL';
 let isProcessingPayment = false;
 /* ── Product grid ─────────────────────────────────────────────────── */
 function renderGrid(list) {
-  const grid  = document.getElementById('menuGrid');
-  const items = list !== undefined ? list : getFiltered();
-  grid.innerHTML = '';
-  if (!items.length) { grid.innerHTML='<div class="no-items">No products found.</div>'; return; }
-  items.forEach(p => {
-    const out = (p.measurement_type==='kg'&&parseFloat(p.kg)<=0)||(p.measurement_type!=='kg'&&parseInt(p.pieces)<=0);
-    const low = p.is_low_stock && !out;
-    const qty = p.measurement_type==='kg' ? parseFloat(p.kg).toFixed(2)+' kg' : parseInt(p.pieces)+' pcs';
-    const el  = document.createElement('div');
-    el.className = 'menu-item'+(out?' out':'')+(low?' low-s':'');
-    el.innerHTML = `
-      ${low?'<span class="low-badge">Low</span>':''}
-     <div class="menu-item-img" style="background-image:url('${p.image_path}')" onerror="this.style.backgroundImage='url(image/sje.png)'"></div>
-      <div class="menu-item-info">
-        <div class="menu-item-name">${p.name}</div>
-        <div class="menu-item-price">${currencySymbol}${parseFloat(p.price).toFixed(2)}</div>
-        <div class="menu-item-qty ${out?'out-label':low?'low':''}">${out?'OUT OF STOCK':qty}</div>
-      </div>
-      ${out?'<div class="out-overlay"><span>OUT</span></div>':''}`;
-    if (!out) el.onclick = () => addToCart(p);
-    grid.appendChild(el);
-  });
+    const grid  = document.getElementById('menuGrid');
+    const items = list !== undefined ? list : getFiltered();
+    grid.innerHTML = '';
+    if (!items.length) { grid.innerHTML='<div class="no-items">No products found.</div>'; return; }
+    items.forEach(p => {
+        const out = (p.measurement_type==='kg'&&parseFloat(p.kg)<=0)||(p.measurement_type!=='kg'&&parseInt(p.pieces)<=0);
+        const low = p.is_low_stock && !out;
+        const isExpired = p.is_expired === true || p.is_expired === 1 || p.expired_count > 0;
+        const qty = p.measurement_type==='kg' ? parseFloat(p.kg).toFixed(2)+' kg' : parseInt(p.pieces)+' pcs';
+        const el  = document.createElement('div');
+        
+        // Add 'out' class if out of stock OR expired
+        el.className = 'menu-item'+(out || isExpired ?' out':'')+(low?' low-s':'');
+        el.innerHTML = `
+            ${low?'<span class="low-badge">Low</span>':''}
+            ${isExpired?'<span class="low-badge" style="background:#cc0000;">EXPIRED</span>':''}
+            <div class="menu-item-img" style="background-image:url('${p.image_path}')" onerror="this.style.backgroundImage='url(image/sje.png)'"></div>
+            <div class="menu-item-info">
+                <div class="menu-item-name">${p.name}</div>
+                <div class="menu-item-price">${currencySymbol}${parseFloat(p.price).toFixed(2)}</div>
+                <div class="menu-item-qty ${out?'out-label':low?'low':''}">${isExpired?'EXPIRED':(out?'OUT OF STOCK':qty)}</div>
+            </div>
+            ${(out || isExpired)?'<div class="out-overlay"><span>'+(isExpired?'EXPIRED':'OUT')+'</span></div>':''}`;
+            
+        // ONLY allow adding to cart if it's NOT out of stock AND NOT expired
+        if (!out && !isExpired) {
+            el.onclick = () => addToCart(p);
+        }
+        grid.appendChild(el);
+    });
 }
 
 function getFiltered() {
@@ -1566,16 +2068,13 @@ function updateItemQty(idx,newVal) {
 document.addEventListener('keydown', function(e) {
   // Only handle Enter key
   if (e.key !== 'Enter') return;
-  
   const payModal = document.getElementById('payModal');
   const walletModal = document.getElementById('walletModal');
   const activeElement = document.activeElement;
-  
   // ── CASH PAYMENT MODAL ──
   if (payModal && payModal.classList.contains('show')) {
     e.preventDefault();
     e.stopPropagation();
-    
     // If focus is on the cash input OR confirm button, process payment
     if (activeElement && (activeElement.id === 'pmCash' || 
         (activeElement.classList && activeElement.classList.contains('pm-btn') && 
@@ -1584,18 +2083,15 @@ document.addEventListener('keydown', function(e) {
       return;
     }
   }
-  
   // ── WALLET PAYMENT MODAL ──
   if (walletModal && walletModal.classList.contains('show')) {
     e.preventDefault();
     e.stopPropagation();
-    
     // If focus is on reference number input, just blur it (don't submit)
     if (activeElement && activeElement.id === 'wmRefNo') {
       activeElement.blur();
       return;
     }
-    
     // If focus is on confirm button OR if user presses Enter while in the modal
     if (activeElement && 
         ((activeElement.classList && activeElement.classList.contains('pm-btn') && 
@@ -1640,6 +2136,7 @@ function pmCalcChange() {
 
 // ── E-wallet modal ─────────────────────────────────────────────────
 function openWalletModal() {
+   resetWalletModal();
   if (!checkout.length) return showErr('Please add items to the order first.');
   const total = checkout.reduce((s,i)=>s+i.price*i.qty,0);
   document.getElementById('wmSummary').innerHTML =
@@ -1761,70 +2258,227 @@ function toggleQRCode() {
    RECEIPT HELPER  — called by both processPayment & processWalletPayment
 ══════════════════════════════════════════════════════════════════ */
 function _fillReceiptCommon(date, time, cashier, itemsData, total) {
-  document.getElementById('r-date').textContent    = date;
-  document.getElementById('r-time').textContent    = time;
+  // Format the date from YYYY-MM-DD to "Month DD, YYYY"
+  const dateObj = new Date(date + 'T00:00:00');
+  const formattedDate = dateObj.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  // Format the time from 24-hour to 12-hour with AM/PM
+  const timeObj = new Date(`1970-01-01T${time}`);
+  const formattedTime = timeObj.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+  document.getElementById('r-date').textContent    = formattedDate;
+  document.getElementById('r-time').textContent    = formattedTime;
   document.getElementById('r-cashier').textContent = cashier;
   document.getElementById('r-total').textContent   = total.toFixed(2);
-  document.getElementById('r-items').innerHTML     = itemsData
-    .map(i => `<div>${i.qty}${i.unit} × ${i.name} = ${currencySymbol}${i.total}</div>`)
+  document.getElementById('r-items').innerHTML = itemsData
+    .map(i => `
+      <div style="display:flex; justify-content:space-between; gap:4px; margin:2px 0;">
+        <span>${i.name} <span style="font-weight:400;">x${i.qty}${i.unit === 'kg' ? 'kg' : ''}</span></span>
+        <span>${currencySymbol}${i.total}</span>
+      </div>
+    `)
     .join('');
 }
 let isPrinting = false;
 /* ─── Custom Print Function ─────────────────────────────────────── */
 function printReceipt() {
-  if (isPrinting) return; // Prevent double printing
+  if (isPrinting) return;
   isPrinting = true;
-  
-  const receiptWidth = '<?= htmlspecialchars($systemSettings['receipt_width'] ?? '58') ?>';
+  const paperWidth     = <?= (float)$receiptWidth ?>;
+  const printableWidth = <?= (float)$receiptPrintable ?>;
+  const fontSize       = <?= (float)$receiptFontSize ?>;
   const receiptElement = document.getElementById('receipt');
-  
-  const printWindow = window.open('', '_blank', `width=${Math.round(receiptWidth * 3.78)},height=600`);
-  
+  const popupPxW = Math.round(paperWidth * 3.78);
+  const printWindow = window.open('', '_blank', `width=${popupPxW},height=600`);
   if (!printWindow) {
     isPrinting = false;
     window.print();
     return;
   }
-  
   printWindow.document.write(`
     <!DOCTYPE html>
     <html>
     <head>
       <title>Receipt</title>
       <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-          width: ${receiptWidth}mm;
-          font-family: 'Courier New', monospace;
-          font-size: 11px;
-          line-height: 1.4;
-          padding: 8px;
-          color: #000;
-          background: #fff;
+        /* ── PRINT STYLES (Copied exactly from reprint.php) ── */
+        @page { 
+          size: ${paperWidth}mm auto; 
+          margin: 0; 
         }
+<<<<<<< HEAD
+        
+=======
+>>>>>>> d8f4bd136766f83226264814f02f02b425298da1
+        html, body { 
+          width: ${paperWidth}mm; 
+          margin: 0; 
+          padding: 0; 
+          background: #fff; 
+          font-family: Arial, Helvetica, sans-serif; 
+        }
+        
+        body {
+          font-size: ${fontSize}px;
+          line-height: 1.35;
+          color: #000;
+        }
+
+        /* The wrapper to stretch and center */
+        #receipt-wrapper {
+          width: 90%; /* Forces the right edge into the printable area */
+          display: flex;
+          justify-content: center;
+        }
+
+        #receipt-print {
+          width: ${printableWidth}mm;
+          max-width: ${printableWidth}mm;
+          margin: 1mm 0 1mm 0; 
+          padding: 0;
+        }
+
+        /* ── INNER STYLES (Matching reprint.php) ── */
         .center { text-align: center; }
-        h2 { font-size: 14px; margin-bottom: 2px; }
-        hr { border: none; border-top: 1px dashed #000; margin: 4px 0; }
-        .item-row { display: flex; justify-content: space-between; margin-bottom: 2px; }
-        .total-row { display: flex; justify-content: space-between; font-weight: bold; margin-top: 4px; }
-        .footer { text-align: center; margin-top: 8px; font-size: 10px; }
+        
+        .brand { 
+          font-size: ${fontSize + 3}px; 
+<<<<<<< HEAD
+          font-weight: 800; 
+=======
+          font-weight: 900; 
+>>>>>>> d8f4bd136766f83226264814f02f02b425298da1
+          text-align: center; 
+          margin: 2px 0 0;
+          line-height: 1.2;
+        }
+        
+        .subtitle { 
+          font-size: ${Math.max(8, fontSize - 1)}px; 
+          font-weight: 700; 
+          text-align: center; 
+          text-transform: uppercase;
+          letter-spacing: 1.2px;
+          margin-top: 1px;
+        }
+<<<<<<< HEAD
+        
+=======
+>>>>>>> d8f4bd136766f83226264814f02f02b425298da1
+        .meta { 
+          font-size: ${Math.max(8, fontSize - 1)}px; 
+          text-align: center; 
+          margin-top: 4px; 
+<<<<<<< HEAD
+          font-weight: 680; /* BOLD ADDRESS & CONTACT */
+          line-height: 1.4;
+        }
+        
+=======
+          font-weight: 700; /* BOLD ADDRESS & CONTACT */
+          line-height: 1.4;
+        }
+>>>>>>> d8f4bd136766f83226264814f02f02b425298da1
+        .meta-row { 
+          display: flex; 
+          justify-content: space-between; 
+          font-size: ${fontSize}px; 
+<<<<<<< HEAD
+          font-weight: 680;
+          margin: 0;
+        }
+        
+=======
+          font-weight: 700;
+          margin: 0;
+        }
+>>>>>>> d8f4bd136766f83226264814f02f02b425298da1
+        #r-items > div {
+          display: flex;
+          justify-content: space-between;
+          gap: 4px;
+          font-size: ${fontSize}px;
+          margin: 2px 0;
+          font-weight: 700; /* BOLD ITEMS & PRICES */
+        }
+<<<<<<< HEAD
+        
+        .totals { 
+          font-size: ${fontSize}px; 
+          font-weight: 6700; 
+        }
+        
+=======
+        .totals { 
+          font-size: ${fontSize}px; 
+          font-weight: 700; 
+        }
+>>>>>>> d8f4bd136766f83226264814f02f02b425298da1
+        .totals div { 
+          display: flex; 
+          justify-content: space-between; 
+          margin: 1px 0; 
+<<<<<<< HEAD
+          font-weight: 670; 
+        }
+        
+        .totals .grand { 
+          font-weight: 700; 
+=======
+          font-weight: 700; 
+        }
+        .totals .grand { 
+          font-weight: 900; 
+>>>>>>> d8f4bd136766f83226264814f02f02b425298da1
+          font-size: ${fontSize + 2}px; 
+          margin-top: 2px; 
+          padding-top: 2px;
+          border-top: 1px dashed #000;
+        }
+<<<<<<< HEAD
+        
+=======
+>>>>>>> d8f4bd136766f83226264814f02f02b425298da1
+        .footer { 
+          font-size: ${Math.max(8, fontSize - 1)}px; 
+          text-align: center; 
+          margin-top: 4px; 
+<<<<<<< HEAD
+          font-weight: 680;
+        }
+        
+=======
+          font-weight: 700;
+        }
+>>>>>>> d8f4bd136766f83226264814f02f02b425298da1
+        hr { 
+          border: none; 
+          border-top: 1px dashed #000; 
+          margin: 3px 0; 
+        }
+<<<<<<< HEAD
+        
+=======
+>>>>>>> d8f4bd136766f83226264814f02f02b425298da1
+        img { 
+          max-width: 55%; 
+          height: auto; 
+          max-height: 18mm; 
+          display: block; 
+          margin: 0 auto 4px; 
+        }
       </style>
     </head>
     <body>
-      ${receiptElement.innerHTML}
+      <div id="receipt-wrapper">
+        <div id="receipt-print">${receiptElement.innerHTML}</div>
+      </div>
     </body>
     </html>
   `);
-  
   printWindow.document.close();
-  
-  printWindow.onload = function() {
+  printWindow.onload = function () {
     setTimeout(() => {
       printWindow.print();
-      setTimeout(() => {
-        printWindow.close();
-        isPrinting = false; // Reset flag after printing
-      }, 500);
+      setTimeout(() => { printWindow.close(); isPrinting = false; }, 500);
     }, 100);
   };
 }
@@ -1853,9 +2507,17 @@ async function processPayment() {
   }
 
   const change = paid - total;
-  const now = new Date();
-  const date = now.toISOString().split('T')[0];
-  const time = now.toTimeString().split(' ')[0];
+ const now = new Date();
+// ── Manila-local date & time (NOT UTC) ──────────────────────────────
+const _manilaDate = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Manila' }));
+const _yy = _manilaDate.getFullYear();
+const _mm = String(_manilaDate.getMonth() + 1).padStart(2, '0');
+const _dd = String(_manilaDate.getDate()).padStart(2, '0');
+const _hh = String(_manilaDate.getHours()).padStart(2, '0');
+const _mi = String(_manilaDate.getMinutes()).padStart(2, '0');
+const _ss = String(_manilaDate.getSeconds()).padStart(2, '0');
+const date = `${_yy}-${_mm}-${_dd}`;   // "YYYY-MM-DD" Manila
+const time = `${_hh}:${_mi}:${_ss}`;   // "HH:MM:SS"   Manila
 
   const itemsData = checkout.map(item => ({
     id: item.id,
@@ -1877,8 +2539,6 @@ async function processPayment() {
         paid: paid.toFixed(2),
         change: change.toFixed(2),
         cashier,
-        date,
-        time,
         payment_method: 'Cash',
         reference_no: ''
       })
@@ -1941,7 +2601,7 @@ async function processPayment() {
 }
 
 /* ══════════════════════════════════════════════════════════════════
-   E-WALLET PAYMENT
+   E-WALLET / BANK PAYMENT (HYBRID LOGIC)
 ══════════════════════════════════════════════════════════════════ */
 async function processWalletPayment() {
   if (isProcessingPayment) return;
@@ -1957,16 +2617,28 @@ async function processWalletPayment() {
     return showErr('Cart is empty.');
   }
 
-  const sel = document.getElementById('wmProvider');
-  const provider = sel.value;
-  const selectedOpt = sel.options[sel.selectedIndex];
-  const providerName = selectedOpt.dataset.name || provider;
+  // HYBRID LOGIC: Check if Bank Transfer was selected in the main dropdown
+  const mainSel = document.getElementById('wmProvider');
+  let provider = mainSel.value;
+  let selectedOpt = mainSel.options[mainSel.selectedIndex];
+  
+  // If the user selected the "Bank Transfer" trigger, get the actual bank from the second dropdown
+  if (provider === 'Bank Transfer') {
+      const bankSel = document.getElementById('wmBankProvider');
+      provider = bankSel.value;
+      selectedOpt = bankSel.options[bankSel.selectedIndex];
+  }
+
+  // Get the category name (E-wallet or Bank Transfer) for receipts/modals
+  const categoryName = selectedOpt.dataset.category || (mainSel.value === 'Bank Transfer' ? 'Bank Transfer' : 'E-wallet');
+  const providerName = provider; // The actual provider name (e.g., "GCash", "BPI")
+  
   const refNo = document.getElementById('wmRefNo').value.trim();
   const total = checkout.reduce((s, i) => s + i.price * i.qty, 0);
 
-  if (!provider) {
+  if (!provider || provider === 'Bank Transfer') {
     isProcessingPayment = false; // Reset flag
-    return showErr('Please select an e-wallet provider.');
+    return showErr('Please select a specific payment provider.');
   }
   if (!refNo) {
     isProcessingPayment = false; // Reset flag
@@ -1976,11 +2648,17 @@ async function processWalletPayment() {
     isProcessingPayment = false; // Reset flag
     return showErr('Reference number seems too short. Please verify.');
   }
-
-  const now = new Date();
-  const date = now.toISOString().split('T')[0];
-  const time = now.toTimeString().split(' ')[0];
-
+const now = new Date();
+// ── Manila-local date & time (NOT UTC) ──────────────────────────────
+const _manilaDate = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Manila' }));
+const _yy = _manilaDate.getFullYear();
+const _mm = String(_manilaDate.getMonth() + 1).padStart(2, '0');
+const _dd = String(_manilaDate.getDate()).padStart(2, '0');
+const _hh = String(_manilaDate.getHours()).padStart(2, '0');
+const _mi = String(_manilaDate.getMinutes()).padStart(2, '0');
+const _ss = String(_manilaDate.getSeconds()).padStart(2, '0');
+const date = `${_yy}-${_mm}-${_dd}`;   // "YYYY-MM-DD" Manila
+const time = `${_hh}:${_mi}:${_ss}`;   // "HH:MM:SS"   Manila
   const itemsData = checkout.map(item => ({
     id: item.id,
     name: item.name,
@@ -2001,9 +2679,7 @@ async function processWalletPayment() {
         paid: total.toFixed(2),
         change: '0.00',
         cashier,
-        date,
-        time,
-        payment_method: 'wallet',
+        payment_method: 'wallet', // Kept as 'wallet' for backend compatibility
         wallet_provider: providerName,
         wallet_ref: refNo
       })
@@ -2018,8 +2694,9 @@ async function processWalletPayment() {
 
     /* Fill receipt */
     _fillReceiptCommon(date, time, cashier, itemsData, total);
+    // Shows e.g., "BPI (Bank Transfer): ₱500.00 <br> Ref: 12345"
     document.getElementById('r-payment-line').innerHTML =
-      `${providerName}: ${currencySymbol}${total.toFixed(2)}<br>Ref: ${refNo}`;
+      `${providerName} (${categoryName}): ${currencySymbol}${total.toFixed(2)}<br>Ref: ${refNo}`;
     document.getElementById('r-change-line').style.display = 'none';
 
     // Print receipt using custom function
@@ -2043,13 +2720,18 @@ async function processWalletPayment() {
     });
     clearCheckout(true);
 
+    // Dynamic success modal content based on category
+    const isBank = categoryName.toLowerCase().includes('bank');
+    const successIcon = isBank ? '🏦' : '📱';
+    const successType = isBank ? 'Bank Transfer' : 'E-wallet';
+
     // NOW show success modal AFTER printing is done
     await new Promise(r => setTimeout(r, 300)); // Delay for print window
     openSuccessModal({
-      title: `${providerName} Payment Confirmed! 📱`,
-      subtitle: 'E-wallet payment completed successfully',
+      title: `${providerName} Payment Confirmed! ${successIcon}`,
+      subtitle: `${successType} payment completed successfully`,
       txnId: data.transaction_id || 'N/A',
-      method: `${providerName} 📱`,
+      method: `${providerName} ${successIcon}`,
       cashier: cashier,
       ref: refNo,
       total: total.toFixed(2)
@@ -2226,47 +2908,64 @@ setInterval(checkConn,15000); checkConn();
 /* ── Keyboard shortcuts ───────────────────────────────────────────── */
 document.addEventListener('keydown',function(e){
   const typing = ['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName);
+  
   /* ── ESC: close whichever modal is open (priority order: top-most first) ── */
   if (e.key === 'Escape') {
     e.preventDefault();
+    if (document.getElementById('mobileCustomModal').classList.contains('show')) { closeMobileCustomModal(); return; }
     if (document.getElementById('clearCartModal').classList.contains('show')) { cancelClearCart();   return; }
     if (document.getElementById('helpModal').classList.contains('show'))   { closeHelp();        return; }
     if (document.getElementById('payModal').classList.contains('show')) { closePayModal(); return; }
     if (document.getElementById('errModal').classList.contains('show'))    { closeErr();          return; }
     if (document.getElementById('walletModal').classList.contains('show')) { closeWalletModal();  return; }
-    if (document.getElementById('payModal').classList.contains('show'))    { closePayModal();     return; }
     if (document.getElementById('dashModal').classList.contains('show'))   { closeDashLogin();    return; }
+    if (document.getElementById('splitModal').classList.contains('show')) { closeSplitModal(); return; }
     return;
   }
-    if ((e.key === 'Enter' || e.keyCode === 13) &&
-      document.getElementById('clearCartModal').classList.contains('show')) {
+  
+  if ((e.key === 'Enter' || e.keyCode === 13) && document.getElementById('clearCartModal').classList.contains('show')) {
     e.preventDefault();
     e.stopPropagation();
     confirmClearCart();
     return;
-  }           
+  }
+  
+  // ── GLOBAL SHORTCUTS (Work even if typing in an input field) ──
   if (e.key==='F1'||e.keyCode===112){ e.preventDefault(); openHelp(); return; }
+  if (e.key==='F2'||e.keyCode===113){ e.preventDefault(); promptClearCart(); return; } // FIX: Moved above typing check
+  if (e.key==='F3'||e.keyCode===114){ e.preventDefault(); openWalletModal(); return; } // FIX: Moved above typing check
+  if (e.key==='F4'||e.keyCode===115){ e.preventDefault(); openSplitModal(); return; }  // FIX: Moved above typing check
   if (e.key==='F5'||e.keyCode===116){ e.preventDefault(); const s=document.getElementById('searchInput'); s.focus(); s.select(); return; }
-  if (e.key==='F8'||e.keyCode===119){ 
-    e.preventDefault(); 
-    const ciName = document.getElementById('ciName');
-    if (ciName) {
-        ciName.focus();
-    }
-    return; 
-}
-  if (e.key === 'F9' || e.keyCode === 121) {
+  
+  // F8 & F9: Context-aware (Opens desktop strip OR mobile modal)
+  if (e.key==='F8'||e.keyCode===119){
     e.preventDefault();
-    // Only if the custom product strip exists
-    if (document.getElementById('ciName')) addCustomProduct();
+    const ciName = document.getElementById('ciName');
+    const mCiName = document.getElementById('m_ciName');
+    if (ciName && window.getComputedStyle(ciName.closest('.custom-strip')).display !== 'none') {
+      ciName.focus();
+    } else if (mCiName) {
+      openMobileCustomModal(); // Fallback for mobile
+    }
     return;
   }
-  if (typing) return;
+  
+  if (e.key === 'F9' || e.keyCode === 121) {
+    e.preventDefault();
+    const ciName = document.getElementById('ciName');
+    const mCiName = document.getElementById('m_ciName');
+    if (ciName && window.getComputedStyle(ciName.closest('.custom-strip')).display !== 'none') {
+      addCustomProduct();
+    } else if (mCiName && document.getElementById('mobileCustomModal').classList.contains('show')) {
+      addMobileCustomProduct(); // Fallback for mobile
+    }
+    return;
+  }
+  // ── TYPING-RESTRICTED SHORTCUTS (Only work if NOT focused on an input) ──
+  if (typing) return; 
+  
   if (e.key==='Enter'||e.keyCode===13){ e.preventDefault(); openPayModal('Cash'); return; }
-  if (e.key==='F2'||e.keyCode===113){ e.preventDefault(); promptClearCart(); return; }
-  if (e.key==='F3'||e.keyCode===114){ e.preventDefault(); openWalletModal(); return; }
 });
-
 document.getElementById('searchInput').addEventListener('keypress',function(e){
   if (e.key==='Enter') {
     const q=this.value.trim().toLowerCase();
@@ -2706,6 +3405,497 @@ function confirmClearCart() {
     const s = document.getElementById('searchInput');
     if (s) s.focus();
   }, 100);
+}
+</script>
+<script>
+// Pass active payment methods from PHP to JS (This is the exact same data that worked in your 2-step version)
+const allPaymentMethods = <?= json_encode(array_filter($paymentMethods, fn($pm) => $pm['is_active'] == 1)) ?>;
+
+// 1. Populate the hybrid dropdowns dynamically based on exact DB data
+function populateHybridPayments() {
+    const mainSelect = document.getElementById('wmProvider');
+    const bankSelect = document.getElementById('wmBankProvider');
+    
+    // Keep the default first option
+    mainSelect.innerHTML = '<option value="">-- Select Payment Method --</option>';
+    bankSelect.innerHTML = '<option value="">-- Select Specific Bank --</option>';
+    
+    let hasBank = false;
+    
+    allPaymentMethods.forEach(pm => {
+        const nameLower = pm.name.toLowerCase();
+        
+        // If the name contains "bank", add it to the hidden 2nd dropdown
+        if (nameLower.includes('bank')) {
+            hasBank = true;
+            const opt = document.createElement('option');
+            opt.value = pm.provider;
+            opt.dataset.type = 'bank';
+            opt.dataset.category = pm.name;
+            opt.dataset.qr = pm.qr_code_path || '';
+            opt.dataset.accountName = pm.account_name || '';
+            opt.dataset.accountNumber = pm.account_number || '';
+            opt.textContent = pm.provider;
+            bankSelect.appendChild(opt);
+        } 
+        // Otherwise, add it directly to the main dropdown (E-wallets, etc.)
+        else {
+            const opt = document.createElement('option');
+            opt.value = pm.provider;
+            opt.dataset.type = 'ewallet';
+            opt.dataset.category = pm.name;
+            opt.dataset.qr = pm.qr_code_path || '';
+            opt.dataset.accountName = pm.account_name || '';
+            opt.dataset.accountNumber = pm.account_number || '';
+            // Append the category name in parentheses so the cashier knows (e.g., "GCash (E-wallet)")
+            opt.textContent = pm.provider + (pm.name ? ` (${pm.name})` : '');
+            mainSelect.appendChild(opt);
+        }
+    });
+    
+    // Add the "Bank Transfer" trigger at the end of the main dropdown if banks exist
+    if (hasBank) {
+        const triggerOpt = document.createElement('option');
+        triggerOpt.value = 'Bank Transfer';
+        triggerOpt.dataset.type = 'bank_trigger';
+        triggerOpt.textContent = '🏦 Bank Transfer';
+        mainSelect.appendChild(triggerOpt);
+    }
+}
+
+// 2. Handle selection in the main dropdown
+function handlePaymentSelection() {
+    const provSelect = document.getElementById('wmProvider');
+    const selectedOption = provSelect.options[provSelect.selectedIndex];
+    const bankRow = document.getElementById('wmBankRow');
+    const bankSelect = document.getElementById('wmBankProvider');
+    
+    // Reset state
+    hideQRCode();
+    document.getElementById('wmRefNo').value = '';
+    
+    if (selectedOption.dataset.type === 'bank_trigger') {
+        // Show the bank dropdown
+        bankRow.style.display = 'flex';
+        bankSelect.value = ''; // Reset bank selection
+        document.getElementById('walletModalTitle').textContent = 'BANK TRANSFER PAYMENT';
+    } else if (selectedOption.dataset.type === 'ewallet') {
+        // Hide bank dropdown, show E-wallet details directly
+        bankRow.style.display = 'none';
+        document.getElementById('walletModalTitle').textContent = 'E-WALLET PAYMENT';
+        showPaymentDetails(selectedOption);
+    } else {
+        // Reset
+        bankRow.style.display = 'none';
+        document.getElementById('walletModalTitle').textContent = 'SELECT PAYMENT METHOD';
+    }
+}
+
+// 3. Handle selection in the specific bank dropdown
+function updateBankDetails() {
+    const bankSelect = document.getElementById('wmBankProvider');
+    const selectedOption = bankSelect.options[bankSelect.selectedIndex];
+    
+    if (bankSelect.value) {
+        showPaymentDetails(selectedOption);
+    } else {
+        hideQRCode();
+    }
+}
+// Shared function to display QR and account details
+function showPaymentDetails(option) {
+    const qrPath = option.dataset.qr || '';
+    const category = option.dataset.category || '';
+    const provider = option.value;
+    const accName = option.dataset.accountName || '';
+    const accNumber = option.dataset.accountNumber || '';
+    const total = document.getElementById('wmAmount').value;
+    
+    // Dynamic labeling
+    const isBank = category.toLowerCase().includes('bank');
+    document.getElementById('qrScanLabel').textContent = isBank ? 'banking app' : 'e-wallet app';
+    
+    // Prepare QR data
+    document.getElementById('qrImage').src = qrPath ? qrPath : '';
+    document.getElementById('qrPlaceholder').style.display = qrPath ? 'none' : 'block';
+    document.getElementById('qrImage').style.display = qrPath ? 'block' : 'none';
+    
+    document.getElementById('qrLogoText').textContent = provider;
+    document.getElementById('qrAccountName').textContent = accName ? 'Account: ' + accName : '';
+    document.getElementById('qrAccountNumber').textContent = accNumber ? accNumber : '';
+    document.getElementById('qrAmountLabel').textContent = total ? '<?= $currencySymbol ?>' + parseFloat(total).toFixed(2) : '';
+    
+    // Auto-show QR if it exists, and set button to "Hide QR"
+    if (qrPath) {
+        const btn = document.getElementById('btnShowQR');
+        btn.style.display = 'inline-block';
+        btn.innerHTML = '✕ Hide QR'; // <-- Changed text
+        document.getElementById('qrContainer').style.display = 'block';
+    } else {
+        const btn = document.getElementById('btnShowQR');
+        btn.style.display = 'none';
+        btn.innerHTML = '📷 Show QR'; // <-- Reset text
+        document.getElementById('qrContainer').style.display = 'none';
+    }
+}
+
+function hideQRCode() {
+    document.getElementById('qrContainer').style.display = 'none';
+    const btn = document.getElementById('btnShowQR');
+    btn.style.display = 'none';
+    btn.innerHTML = '📷 Show QR'; // <-- Reset text for next time
+}
+
+function toggleQRCode() {
+    const container = document.getElementById('qrContainer');
+    const btn = document.getElementById('btnShowQR');
+    
+    // Toggle visibility and button text
+    if (container.style.display === 'none' || container.style.display === '') {
+        container.style.display = 'block';
+        btn.innerHTML = '✕ Hide QR';
+    } else {
+        container.style.display = 'none';
+        btn.innerHTML = '📷 Show QR';
+    }
+}
+// 5. Helper: Resets the modal every time it is opened
+function resetWalletModal() {
+    document.getElementById('wmProvider').value = '';
+    document.getElementById('wmBankProvider').value = '';
+    document.getElementById('wmBankRow').style.display = 'none';
+    document.getElementById('walletModalTitle').textContent = 'SELECT PAYMENT METHOD';
+    document.getElementById('wmRefNo').value = '';
+    hideQRCode();
+}
+
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', populateHybridPayments);
+</script>
+<script>
+/* ─── SPLIT PAYMENT LOGIC ─────────────────────────────────────────── */
+let splitTotal = 0;
+
+function openSplitModal() {
+  if (!checkout.length) return showErr('Please add items to the order first.');
+  
+  splitTotal = checkout.reduce((s, i) => s + i.price * i.qty, 0);
+  
+  // Populate summary
+  document.getElementById('splitSummary').innerHTML = 
+    checkout.map(i => `<div class="pm-summary-row"><span>${i.qty}× ${i.name}</span><span>${currencySymbol}${(i.price*i.qty).toFixed(2)}</span></div>`).join('') +
+    `<div class="pm-summary-row total"><span>TOTAL</span><span>${currencySymbol}${splitTotal.toFixed(2)}</span></div>`;
+  
+  document.getElementById('splitTotalDisplay').textContent = currencySymbol + splitTotal.toFixed(2);
+  
+  // Populate provider dropdown
+  const provSelect = document.getElementById('splitWalletProvider');
+  provSelect.innerHTML = '<option value="">-- Select Provider --</option>';
+  allPaymentMethods.forEach(pm => {
+    const opt = document.createElement('option');
+    opt.value = pm.provider;
+    opt.textContent = pm.provider + (pm.name ? ` (${pm.name})` : '');
+    provSelect.appendChild(opt);
+  });
+  
+  // Reset inputs
+  document.getElementById('splitCashAmount').value = '';
+  document.getElementById('splitWalletProvider').value = '';
+  document.getElementById('splitRefNo').value = '';
+  document.getElementById('splitRefRow').style.display = 'none';
+  hideSplitQR(); // Reset QR state
+  document.getElementById('btnCompleteSplit').disabled = true;
+  
+  calcSplitRemaining();
+  document.getElementById('splitModal').classList.add('show');
+  setTimeout(() => document.getElementById('splitCashAmount').focus(), 100);
+}
+
+function closeSplitModal() {
+  document.getElementById('splitModal').classList.remove('show');
+  hideSplitQR();
+  isProcessingPayment = false;
+}
+
+function handleSplitProviderChange() {
+  const provider = document.getElementById('splitWalletProvider').value;
+  const refRow = document.getElementById('splitRefRow');
+  
+  if (provider) {
+    refRow.style.display = 'flex';
+    showSplitQR(provider);
+  } else {
+    refRow.style.display = 'none';
+    hideSplitQR();
+  }
+  validateSplitPayment();
+}
+
+function showSplitQR(providerName) {
+  const pm = allPaymentMethods.find(p => p.provider === providerName);
+  if (!pm) return;
+  
+  const qrPath = pm.qr_code_path || '';
+  const accName = pm.account_name || '';
+  const accNumber = pm.account_number || '';
+  const category = pm.name || '';
+  
+  const cashAmt = parseFloat(document.getElementById('splitCashAmount').value) || 0;
+  const remaining = Math.max(0, splitTotal - cashAmt);
+  
+  const isBank = category.toLowerCase().includes('bank');
+  document.getElementById('splitQrScanLabel').textContent = isBank ? 'banking app' : 'e-wallet app';
+  
+  document.getElementById('splitQrImage').src = qrPath ? qrPath : '';
+  document.getElementById('splitQrPlaceholder').style.display = qrPath ? 'none' : 'block';
+  document.getElementById('splitQrImage').style.display = qrPath ? 'block' : 'none';
+  
+  document.getElementById('splitQrLogoText').textContent = providerName;
+  document.getElementById('splitQrAccountName').textContent = accName ? 'Account: ' + accName : '';
+  document.getElementById('splitQrAccountNumber').textContent = accNumber ? accNumber : '';
+  document.getElementById('splitQrAmountLabel').textContent = remaining > 0 ? currencySymbol + remaining.toFixed(2) : '';
+  
+  if (qrPath) {
+    document.getElementById('splitBtnShowQR').style.display = 'inline-block';
+    document.getElementById('splitBtnShowQR').innerHTML = '✕ Hide QR';
+    document.getElementById('splitQrContainer').style.display = 'block';
+  } else {
+    document.getElementById('splitBtnShowQR').style.display = 'none';
+    document.getElementById('splitQrContainer').style.display = 'none';
+  }
+}
+
+function hideSplitQR() {
+  document.getElementById('splitQrContainer').style.display = 'none';
+  const btn = document.getElementById('splitBtnShowQR');
+  btn.style.display = 'none';
+  btn.innerHTML = '📷 Show QR';
+}
+
+function toggleSplitQR() {
+  const container = document.getElementById('splitQrContainer');
+  const btn = document.getElementById('splitBtnShowQR');
+  
+  if (container.style.display === 'none' || container.style.display === '') {
+    container.style.display = 'block';
+    btn.innerHTML = '✕ Hide QR';
+  } else {
+    container.style.display = 'none';
+    btn.innerHTML = '📷 Show QR';
+  }
+}
+
+function calcSplitRemaining() {
+  const cashAmt = parseFloat(document.getElementById('splitCashAmount').value) || 0;
+  const remaining = Math.max(0, splitTotal - cashAmt);
+  
+  document.getElementById('splitRemainingDisplay').textContent = currencySymbol + remaining.toFixed(2);
+  
+  // Update QR amount label dynamically if visible
+  const qrAmountLabel = document.getElementById('splitQrAmountLabel');
+  if (qrAmountLabel && document.getElementById('splitQrContainer').style.display !== 'none') {
+    qrAmountLabel.textContent = remaining > 0 ? currencySymbol + remaining.toFixed(2) : '';
+  }
+  
+  // Color code the remaining balance
+  const remDisplay = document.getElementById('splitRemainingDisplay');
+  remDisplay.style.color = remaining === 0 ? '#4dff88' : '#ffcc66';
+  
+  validateSplitPayment();
+}
+
+function validateSplitPayment() {
+  const cashAmt = parseFloat(document.getElementById('splitCashAmount').value) || 0;
+  const remaining = splitTotal - cashAmt;
+  const provider = document.getElementById('splitWalletProvider').value;
+  const refNo = document.getElementById('splitRefNo').value.trim();
+  const btn = document.getElementById('btnCompleteSplit');
+  
+  // Valid if: Cash > 0, Remaining > 0, Provider selected, and Ref No is valid (min 5 chars)
+  if (cashAmt > 0 && remaining > 0 && provider && refNo.length >= 5) {
+    btn.disabled = false;
+  } else {
+    btn.disabled = true;
+  }
+}
+async function processSplitPayment() {
+  if (isProcessingPayment) return;
+  isProcessingPayment = true;
+  
+  const cashier = document.getElementById('activeCashier').textContent.trim();
+  if (!cashier || cashier === 'Not logged in') {
+    isProcessingPayment = false;
+    return showErr('Please log in before processing payment.');
+  }
+
+  const cashAmt = parseFloat(document.getElementById('splitCashAmount').value) || 0;
+  const remaining = splitTotal - cashAmt;
+  const provider = document.getElementById('splitWalletProvider').value;
+  const refNo = document.getElementById('splitRefNo').value.trim();
+
+  if (cashAmt <= 0) return showErr('Cash amount must be greater than 0.');
+  if (remaining <= 0) return showErr('Remaining amount must be greater than 0. Use normal Cash payment instead.');
+  if (!provider) return showErr('Please select an E-wallet/Bank provider.');
+  if (refNo.length < 5) return showErr('Reference number seems too short. Please verify.');
+
+ const now = new Date();
+// ── Manila-local date & time (NOT UTC) ──────────────────────────────
+const _manilaDate = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Manila' }));
+const _yy = _manilaDate.getFullYear();
+const _mm = String(_manilaDate.getMonth() + 1).padStart(2, '0');
+const _dd = String(_manilaDate.getDate()).padStart(2, '0');
+const _hh = String(_manilaDate.getHours()).padStart(2, '0');
+const _mi = String(_manilaDate.getMinutes()).padStart(2, '0');
+const _ss = String(_manilaDate.getSeconds()).padStart(2, '0');
+const date = `${_yy}-${_mm}-${_dd}`;   // "YYYY-MM-DD" Manila
+const time = `${_hh}:${_mi}:${_ss}`;   // "HH:MM:SS"   Manila
+
+  const itemsData = checkout.map(item => ({
+    id: item.id, name: item.name, qty: item.qty, price: item.price,
+    measurement_type: item.measurement_type, unit: item.unit,
+    total: (item.price * item.qty).toFixed(2)
+  }));
+
+  try {
+    const res = await fetch('record/transaction.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: itemsData,
+        total: splitTotal.toFixed(2),
+        paid: splitTotal.toFixed(2),
+        change: '0.00',
+        cashier,
+        payment_method: 'Split',
+        
+        // Standard fields
+        wallet_provider: provider,
+        wallet_ref: refNo,
+        
+        // NEW: Structured split payment fields for the database columns
+        split_cash_amount: cashAmt.toFixed(2),
+        split_wallet_amount: remaining.toFixed(2),
+        split_wallet_provider: provider
+      })
+    });
+    
+    const data = await res.json();
+    if (!res.ok || data.status !== 'success') {
+      throw new Error(data.message || 'Transaction failed.');
+    }
+
+    closeSplitModal();
+
+    // Fill Receipt with Split Breakdown
+    _fillReceiptCommon(date, time, cashier, itemsData, splitTotal);
+    document.getElementById('r-payment-line').innerHTML = 
+      `💵 Cash: ${currencySymbol}${cashAmt.toFixed(2)}<br>` +
+      `📱 ${provider}: ${currencySymbol}${remaining.toFixed(2)}<br>` +
+      `🔖 Ref: ${refNo}`;
+    document.getElementById('r-change-line').style.display = 'none';
+
+    if (autoPrintReceipt) {
+      await new Promise(r => setTimeout(r, 100));
+      printReceipt();
+    }
+
+    Cache.pushTransaction({
+      id: data.transaction_id || Date.now(),
+      date, time, cashier, items: itemsData,
+      total: splitTotal.toFixed(2), paid: splitTotal.toFixed(2),
+      change: '0.00', method: 'Split', ref: refNo
+    });
+    
+    clearCheckout(true);
+
+    await new Promise(r => setTimeout(r, 300));
+    openSuccessModal({
+      title: 'Split Payment Confirmed! 🔀',
+      subtitle: 'Transaction completed successfully',
+      txnId: data.transaction_id || 'N/A',
+      method: 'Split Payment',
+      cashier: cashier,
+      ref: refNo,
+      total: splitTotal.toFixed(2)
+    });
+    
+    isProcessingPayment = false;
+  } catch (err) {
+    isProcessingPayment = false;
+    showErr(err.message || 'Payment failed. Please try again.');
+  }
+}
+/* ── Mobile Custom Product Modal Logic ─────────────────────────────── */
+function openMobileCustomModal() {
+    document.getElementById('mobileCustomModal').classList.add('show');
+    setTimeout(() => document.getElementById('m_ciName').focus(), 100);
+}
+
+function closeMobileCustomModal() {
+    document.getElementById('mobileCustomModal').classList.remove('show');
+}
+
+function m_ciPriceFromType() {
+    const sel = document.getElementById('m_ciType');
+    if (!sel) return;
+    const priceEl = document.getElementById('m_ciPrice');
+    const unitEl = document.getElementById('m_ciUnit');
+    const nameEl = document.getElementById('m_ciName');
+    const qtyEl = document.getElementById('m_ciQty');
+    const chosen = sel.value;
+    
+    if (chosen) {
+        priceEl.value = sel.options[sel.selectedIndex].getAttribute('data-price') || '';
+        priceEl.readOnly = true; priceEl.style.background = '#2a2a2a'; priceEl.style.color = '#888';
+        unitEl.value = 'pcs'; unitEl.disabled = true; unitEl.style.opacity = '0.5';
+        qtyEl.step = '1'; qtyEl.setAttribute('min', '1');
+        nameEl.disabled = true; nameEl.style.opacity = '0.5'; nameEl.value = '';
+    } else {
+        priceEl.readOnly = false; priceEl.style.background = ''; priceEl.style.color = '';
+        unitEl.disabled = false; unitEl.style.opacity = '';
+        nameEl.disabled = false; nameEl.style.opacity = '';
+        qtyEl.step = '1';
+    }
+}
+
+function addMobileCustomProduct() {
+    const nameEl = document.getElementById('m_ciName');
+    const typeEl = document.getElementById('m_ciType');
+    const priceEl = document.getElementById('m_ciPrice');
+    const qtyEl = document.getElementById('m_ciQty');
+    const unitEl = document.getElementById('m_ciUnit');
+
+    const name = nameEl.value.trim();
+    const type = typeEl ? typeEl.value : '';
+    const price = parseFloat(priceEl.value);
+    const unit = unitEl.value;
+    const qty = (unit === 'kg') ? parseFloat(qtyEl.value) : parseInt(qtyEl.value);
+
+    if (!name && !type) return showErr('Please enter a custom product name or select a bread type.');
+    if (isNaN(price) || price <= 0) return showErr('Please enter a valid price greater than zero.');
+    if (isNaN(qty) || qty <= 0) return showErr('Please enter a valid quantity greater than zero.');
+
+    const label = name ? (type ? `${name} (${type})` : name) : type;
+    checkout.push({
+        id: 'custom-' + Date.now(),
+        name: label,
+        price: price,
+        qty: qty,
+        measurement_type: unit,
+        unit: unit,
+        custom: true
+    });
+
+    // Reset form
+    nameEl.value = ''; nameEl.disabled = false; nameEl.style.opacity = '';
+    if (typeEl) { typeEl.value = ''; typeEl.disabled = false; typeEl.style.opacity = ''; }
+    priceEl.value = ''; priceEl.readOnly = false; priceEl.style.background = ''; priceEl.style.color = '';
+    qtyEl.value = '1'; qtyEl.step = '1';
+    unitEl.value = 'pcs'; unitEl.disabled = false; unitEl.style.opacity = '';
+
+    renderOrderPanel();
+    renderGrid();
+    closeMobileCustomModal();
 }
 </script>
 </body>
