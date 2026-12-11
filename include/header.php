@@ -60,7 +60,7 @@ date_default_timezone_set('Asia/Manila');
 <!-- ===== END FAVICON ===== -->
 
 <link rel="stylesheet" href="<?= $assetPath ?>css/bootstrap-icons.css">
-<script src="js/chart.js"></script>
+<script src="<?= $assetPath ?>js/chart.js"></script>
 <script src="<?= $assetPath ?>js/sweetalert2.all.min.js"></script>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -778,7 +778,26 @@ function closeLogoutModal() {
     modalBox.style.margin = '';
   }
 }
+/* ─── CLOCK FUNCTION ─── */
+function updateClock() {
+  const now = new Date().toLocaleString('en-US', {
+    timeZone: 'Asia/Manila',
+    weekday: 'short',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true
+  });
+  const clockEl = document.getElementById('currentTime');
+  if (clockEl) clockEl.textContent = now;
+}
 
+// Update immediately on load, then every 1 second
+updateClock();
+setInterval(updateClock, 1000);
 function confirmLogout() {
   window.location.href = '/../logout.php';
 }

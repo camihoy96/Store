@@ -1,10 +1,12 @@
 <?php
+if (!defined('BASE_URL')) {
+    define('BASE_URL', '/Store');
+}
 // include/admin_header.php
 // Only start session if not already active
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-define('BASE_URL', '/Store');
 require_once __DIR__ . '/../dbconn.php';
 if (!isset($_SESSION['loggedin']) || $_SESSION['user_type'] !== 'admin') {
     header("Location: /access_denied.php"); exit(); 
@@ -118,8 +120,8 @@ function computeProfit($itemsJson) {
 <meta name="theme-color" content="#111318">
 <!-- ===== END FAVICON ===== -->
 <link rel="stylesheet" href="/css/bootstrap-icons.css">
-<script src="/js/chart.js"></script>
-<script src="/js/sweetalert2.all.min.js"></script>
+<script src="<?= BASE_URL ?>/js/chart.js"></script>
+<script src="<?= BASE_URL ?>/js/sweetalert2.all.min.js"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
 :root {
