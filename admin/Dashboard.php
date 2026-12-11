@@ -1,7 +1,7 @@
 <?php
+define('BASE_URL', '/Store');
 $pageTitle = 'Dashboard';
 require_once __DIR__ . '/../include/admin_header.php';
-
 // ─── FETCH SYSTEM SETTINGS (Aligns with home.php) ──────────────────────────────
 $systemSettings = [];
 $settingsRes = $conn->query("SELECT setting_key, setting_value FROM system_settings");
@@ -679,7 +679,7 @@ while ($t = $annualItemsRes->fetch_assoc()) {
           <div class="pt-dot orange"></div>
           Recent Transactions
         </div>
-        <a href="/../record/record.php" class="btn btn-orange">View All →</a>
+        <a href="<?= BASE_URL ?>/record/record.php" class="btn btn-orange">View All →</a>
       </div>
       <div class="panel-body no-pad">
         <div class="data-table-wrap">
@@ -717,7 +717,7 @@ while ($t = $annualItemsRes->fetch_assoc()) {
               <span class="badge badge-danger" style="margin-left:4px;"><?= $lowStockCount ?></span>
             <?php endif; ?>
           </div>
-          <a href="/../product/product.php?filter=low" class="btn btn-red">View All</a>
+          <a href="<?= BASE_URL ?>/product/product.php?filter=low" class="btn btn-red">View All</a>
         </div>
         <div class="panel-body" style="padding:12px 18px;">
           <?php if($lowStockCount>0):
@@ -753,7 +753,7 @@ while ($t = $annualItemsRes->fetch_assoc()) {
             Expiring Products
             <span class="badge badge-warning" style="margin-left:4px;"><?= $expiringCount ?></span>
           </div>
-          <a href="/../product/product.php?filter=expiry" class="btn btn-dark">View All</a>
+         <a href="<?= BASE_URL ?>/product/product.php?filter=expiry" class="btn btn-dark">View All</a>
         </div>
         <div class="panel-body" style="padding:12px 18px;">
           <?php
