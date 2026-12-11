@@ -36,9 +36,8 @@ if (empty($recipient_email)) {
     die("Error: No main recipient email configured in Settings.\n");
 }
 
-$sender_email    = 'sjericetrading@sjetrading.shop';
-$sender_password = 'Sjetrading@2026'; // ⚠️ REPLACE THIS WITH YOUR ACTUAL PASSWORD
-
+$sender_email    = 'you@email.com'; // Replace with your actual sender email
+$sender_password = 'your_email_password_here'; // Replace with the actual password or use environment variables for security
 $today = date('Y-m-d');
 $display_date = date('F j, Y');
 

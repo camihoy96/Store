@@ -35,8 +35,8 @@ function sendInstantAlert($conn, $type, $productName, $productCode, $category, $
 
     if (empty($recipient_email)) return false; // Stop if no recipient is set
 
-    $sender_email    = 'sjericetrading@sjetrading.shop';
-    $sender_password = 'Sjetrading@2026'; // ⚠️ REPLACE WITH YOUR PASSWORD
+    $sender_email    = 'your@email.com'; // Replace with your actual sender email
+    $sender_password = 'your_email_password_here'; // ⚠️ REPLACE WITH YOUR PASSWORD
 
     // 2. Build Message
     $typeColor = ($type === 'Expired') ? '#e74c3c' : '#f39c12';
