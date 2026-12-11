@@ -428,6 +428,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['ajax_action'])) {
                 echo json_encode(['success' => false, 'message' => 'No file uploaded']);
             }
             exit();
+              case 'upload_background':
+            if (isset($_FILES['background']) && $_FILES['background']['error'] === UPLOAD_ERR_OK) {
+                $upload_dir = '../image/';
+                if (!file_exists($upload_dir)) mkdir($upload_dir, 0777, true);
+                $ext         = pathinfo($_FILES['background']['name'], PATHINFO_EXTENSION);
+                $filename    = 'bg_' . time() . '.' . $ext;
+                $target_path = $upload_dir . $filename;
+                
+                if (move_uploaded_file($_FILES['background']['tmp_name'], $target_path)) {
+                    $bg_path = 'image/' . $filename;
+                    $conn->query("INSERT INTO system_settings (setting_key, setting_value)
+                                  VALUES ('bg_image_path', '$bg_path')
+                                  ON DUPLICATE KEY UPDATE setting_value = '$bg_path'");
+                    echo json_encode(['success' => true, 'message' => 'Background image uploaded successfully', 'path' => $bg_path]);
+                } else {
+                    echo json_encode(['success' => false, 'message' => 'Failed to upload background image']);
+                }
+            } else {
+                echo json_encode(['success' => false, 'message' => 'No file uploaded']);
+            }
+            exit();
     }
 }
 
@@ -903,6 +924,7 @@ body {
           </div>
         </div>
          <div class="settings-card">
+         <h3>🛡️ Administrative Settings</h3>
         <div class="form-group">
     <label>Allow Admin Registration</label>
     <select name="enable_admin_registration">
@@ -923,6 +945,15 @@ body {
         The main email address that will receive the Daily, Weekly, and Monthly sales reports.
     </small>
 </div>
+  <div class="form-group">
+        <label>Facebook Page URL</label>
+        <input type="url" name="facebook_url" 
+               value="<?= htmlspecialchars($settings['facebook_url'] ?? 'https://www.facebook.com/p/SJE-Rice-Trading-61583924782870/') ?>" 
+               placeholder="https://www.facebook.com/your-page"> 
+        <small style="color:var(--text3);display:block;margin-top:4px;">
+            Link to your business Facebook page. Leave empty to hide the Facebook link on the login page.
+        </small>
+    </div>
 </div>
 </div>
         <div class="settings-card">
@@ -952,7 +983,6 @@ body {
             </select>
           </div>
         </div>
-
         <div class="settings-card">
           <h3>📊 Stock Thresholds</h3>
           <div class="form-group">
@@ -964,6 +994,13 @@ body {
             <label>Low Stock Threshold (kg)</label>
             <input type="number" name="low_stock_threshold_kg" step="0.1"
                    value="<?= htmlspecialchars($settings['low_stock_threshold_kg'] ?? '20') ?>">
+          </div>
+           <div class="form-group">
+            <label>Business Description / Tagline</label>
+            <textarea name="business_tagline" rows="3"><?= htmlspecialchars($settings['business_tagline'] ?? 'SJE Rice Trading — Your trusted source for quality rice products and reliable rice supply in Upper Batinguel, Dumaguete City, Negros Oriental 6200.') ?></textarea>
+            <small style="color:var(--text3);display:block;margin-top:4px;">
+                This description appears on the login page.
+            </small>
           </div>
         </div>
     <div class="settings-card">
@@ -1174,7 +1211,7 @@ body {
   <!-- ══ APPEARANCE TAB ════════════════════════════════════════════════════════ -->
 <div id="tab-appearance" class="tab-content">
   <div class="settings-grid">
-    <div class="settings-card">
+       <div class="settings-card">
       <h3>🎨 Logo & Branding</h3>
       <div class="form-group">
         <label>Upload Logo</label>
@@ -1188,6 +1225,19 @@ body {
         </div>
       </div>
       <button class="btn btn-primary" onclick="uploadLogo()">⬆ Upload Logo</button>
+      <hr style="border-color:var(--border);margin:20px 0;">
+      <div class="form-group">
+        <label>Login Page Background Image</label>
+        <input type="file" id="bgUpload" accept="image/*" onchange="previewBg(this)">
+        <div class="logo-preview" id="bgPreview" style="max-height: 150px; overflow: hidden; display: flex; align-items: center; justify-content: center;">
+          <?php if (!empty($settings['bg_image_path']) && file_exists('../' . $settings['bg_image_path'])): ?>
+            <img src="../<?= htmlspecialchars($settings['bg_image_path']) ?>" alt="Background" style="max-height: 130px; width: 100%; object-fit: cover;">
+          <?php else: ?>
+            <p style="color:var(--text3);">Default background is in use</p>
+          <?php endif; ?>
+        </div>
+      </div>
+      <button class="btn btn-primary" onclick="uploadBg()">⬆ Upload Background</button>
     </div>
     <!--  NEW: Theme Color Settings -->
     <div class="settings-card">
@@ -1785,7 +1835,42 @@ function updateReceiptPreview() {
   preview.style.maxWidth  = printableMm + 'mm';
   preview.style.fontSize  = fontSize + 'px';
 }
+function previewBg(input) {
+    if (input.files && input.files[0]) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            document.getElementById('bgPreview').innerHTML = 
+                `<img src="${e.target.result}" style="max-height: 130px; width: 100%; object-fit: cover;">`;
+        }
+        reader.readAsDataURL(input.files[0]);
+    }
+}
 
+function uploadBg() {
+    const input = document.getElementById('bgUpload');
+    if (!input.files || input.files.length === 0) {
+        Swal.fire({ icon: 'error', title: 'No File', text: 'Please select an image first.' });
+        return;
+    }
+    const formData = new FormData();
+    formData.append('ajax_action', 'upload_background');
+    formData.append('background', input.files[0]);
+    Swal.fire({ title: 'Uploading...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    fetch(window.location.href, {
+        method: 'POST',
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            Swal.fire({ icon: 'success', title: 'Success', text: data.message, timer: 1500, showConfirmButton: false })
+                .then(() => location.reload());
+        } else {
+            Swal.fire({ icon: 'error', title: 'Error', text: data.message });
+        }
+    })
+    .catch(() => Swal.fire({ icon: 'error', title: 'Error', text: 'Upload failed' }));
+}
 // Auto-update preview on any change
 ['receiptWidthSelect', 'receiptPrintableInput'].forEach(id => {
   const el = document.getElementById(id);

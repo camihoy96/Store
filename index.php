@@ -259,11 +259,13 @@ $enableAdminReg  = $systemSettings['enable_admin_registration'] ?? '1';
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>SJE Rice Trading | Quality Rice Supplier in Bacong, Negros Oriental</title>
+<title><?= htmlspecialchars($businessName) ?> 
+<?= htmlspecialchars($businessSubtitle) ?> | Quality Rice Supplier in Bacong, Negros Oriental</title>
 <meta name="description"
       content="SJE Rice Trading offers quality rice products and reliable rice supply in <?= htmlspecialchars($businessAddress, ENT_QUOTES, 'UTF-8') ?>. Contact us at <?= htmlspecialchars($businessPhone, ENT_QUOTES, 'UTF-8') ?> for product inquiries and orders.">
 <meta name="robots" content="index, follow">
-<meta name="author" content="SJE Rice Trading">
+<meta name="author" content="<?= htmlspecialchars($businessName) ?> 
+<?= htmlspecialchars($businessSubtitle) ?>">
 <link rel="canonical" href="https://www.sjetrading.shop/">
 <!-- ===== FAVICON ===== -->
 <link rel="icon"
@@ -384,7 +386,7 @@ body::after {
 }
 .brand-bg {
   position: absolute; inset: 0;
-  background-image: url('image/photo.jpg');
+  background-image: url('<?= !empty($systemSettings['bg_image_path']) ? htmlspecialchars($systemSettings['bg_image_path']) : 'image/photo.jpg' ?>');
   background-size: cover; background-position: center;
   filter: brightness(0.35) saturate(0.6); transition: filter 0.6s ease;
 }
@@ -682,31 +684,42 @@ body::after {
         </button>
       </div>
       <div class="brand-eyebrow">
-    SJE RICE TRADING
+    <?= htmlspecialchars($businessName) ?> 
+<?= htmlspecialchars($businessSubtitle) ?>
 </div>
-      <div class="brand-name"><?= htmlspecialchars($businessName) ?><br><span><?= htmlspecialchars($businessAddress) ?></span></div>
-  <p class="brand-tagline">
-    SJE Rice Trading — Your trusted source for quality
-    rice products and reliable rice supply in
-    <?= htmlspecialchars($businessAddress, ENT_QUOTES, 'UTF-8') ?>.
+    <div class="brand-name">
+    <?= htmlspecialchars($businessName) ?> 
+<?= htmlspecialchars($businessSubtitle) ?>
+    <br>
+    <span><?= htmlspecialchars($businessAddress) ?></span>
+</div>
+    <p class="brand-tagline">
+    <?= nl2br(htmlspecialchars($systemSettings['business_tagline'] ?? '', ENT_QUOTES, 'UTF-8')) ?>
     <br>
     <span class="tagline-contact">
         📞 <a href="tel:<?= htmlspecialchars(preg_replace('/\s+/', '', $businessPhone), ENT_QUOTES, 'UTF-8') ?>">
             <?= htmlspecialchars($businessPhone, ENT_QUOTES, 'UTF-8') ?>
         </a>
     </span>
+       <?php 
+    // Fetch the Facebook URL, fallback to default if empty or not set
+    $fbUrl = !empty($systemSettings['facebook_url']) ? $systemSettings['facebook_url'] : 'https://www.facebook.com/p/SJE-Rice-Trading-61583924782870/'; 
+    // Only show the block if the URL isn't completely empty
+    if (!empty($fbUrl)): 
+    ?>
     <br>
     <span class="tagline-contact">
-        <a href="https://www.facebook.com/p/SJE-Rice-Trading-61583924782870/"
+        <a href="<?= htmlspecialchars($fbUrl, ENT_QUOTES, 'UTF-8') ?>"
            target="_blank"
            rel="noopener noreferrer">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"
                  style="vertical-align:-2px;margin-right:4px;">
                 <path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.77-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99A10 10 0 0 0 22 12z"/>
             </svg>
-            SJE Rice Trading on Facebook
+            <?= htmlspecialchars($businessName, ENT_QUOTES, 'UTF-8') ?> on Facebook
         </a>
     </span>
+    <?php endif; ?>
 </p>
       <div class="brand-stats">
         <div class="stat-chip"><div class="val">POS</div><div class="lbl">Terminal</div></div>
@@ -888,26 +901,32 @@ body::after {
 </button>
 <!-- MOBILE ONLY: Business tagline (mirrors .brand-panel content) -->
 <p class="brand-tagline mobile-tagline">
-    SJE Rice Trading — Your trusted source for quality
-    rice products and reliable rice supply in <?= htmlspecialchars($businessAddress, ENT_QUOTES, 'UTF-8') ?>.
+    <?= nl2br(htmlspecialchars($systemSettings['business_tagline'] ?? '', ENT_QUOTES, 'UTF-8')) ?>
     <br>
     <span class="tagline-contact">
         📞 <a href="tel:<?= htmlspecialchars(preg_replace('/\s+/', '', $businessPhone), ENT_QUOTES, 'UTF-8') ?>">
             <?= htmlspecialchars($businessPhone, ENT_QUOTES, 'UTF-8') ?>
         </a>
     </span>
+        <?php 
+    // Fetch the Facebook URL, fallback to default if empty or not set
+    $fbUrl = !empty($systemSettings['facebook_url']) ? $systemSettings['facebook_url'] : 'https://www.facebook.com/p/SJE-Rice-Trading-61583924782870/'; 
+    // Only show the block if the URL isn't completely empty
+    if (!empty($fbUrl)): 
+    ?>
     <br>
     <span class="tagline-contact">
-        <a href="https://www.facebook.com/p/SJE-Rice-Trading-61583924782870/"
+        <a href="<?= htmlspecialchars($fbUrl, ENT_QUOTES, 'UTF-8') ?>"
            target="_blank"
            rel="noopener noreferrer">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"
                  style="vertical-align:-2px;margin-right:4px;">
                 <path d="M22 12a10 10 0 1 0-11.56 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.77-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99A10 10 0 0 0 22 12z"/>
             </svg>
-            SJE Rice Trading on Facebook
+            <?= htmlspecialchars($businessName, ENT_QUOTES, 'UTF-8') ?> on Facebook
         </a>
     </span>
+    <?php endif; ?>
 </p>
     </div>
   </div>
