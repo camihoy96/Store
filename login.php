@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     <script>
                         window.parent.postMessage({
                             action: 'loginSuccess',
-                            redirect: '../admin/Dashboard.php'
+                            redirect: 'admin/Dashboard.php'
                         }, '*');
                     </script>
                 </head>
@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                 <?php
                 exit();
             } else {
-                header("Location: ../admin/Dashboard.php");
+                header("Location: admin/Dashboard.php");
                 exit();
             }
         }

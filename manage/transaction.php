@@ -347,22 +347,25 @@ if (isset($_POST['export'])) {
         if(is_array($items)){
             $fi = '<table class="items-table"><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Price</th><th>Total</th></tr>';
             foreach($items as $item){
-                $n = htmlspecialchars($item['name'] ?? '');
-                $qty = $item['qty'] ?? 0;
-                $u = $item['measurement_type'] ?? 'pc';
-                $p = number_format($item['price'] ?? 0, 2);
-                $t = number_format($qty * ($item['price'] ?? 0), 2);
-                $fi .= '<tr><td>'.$n.'</td><td>'.$qty.'</td><td>'.($u==='kg'?'kg':'pc').'</td><td>&#8369;'.$p.'</td><td>&#8369;'.$t.'</td></tr>';
-                if(!isset($pTotals[$n])) $pTotals[$n] = ['quantity'=>0, 'revenue'=>0, 'unit'=>$u];
-                $pTotals[$n]['quantity'] += $qty; 
-                $pTotals[$n]['revenue'] += ($qty * ($item['price'] ?? 0));
-                if($u === 'kg') $tKg += (float)$qty; else $tPcs += (int)$qty;
-            }
+    $n = htmlspecialchars($item['name'] ?? 'Unknown Item');
+    $qty = (float)($item['qty'] ?? 0);
+    $u = $item['measurement_type'] ?? 'pc';
+    $itemPrice = (float)($item['price'] ?? 0);   
+    $p = number_format($itemPrice, 2);
+    $t = number_format($qty * $itemPrice, 2);    
+    $fi .= '<tr><td>'.$n.'</td><td>'.$qty.'</td><td>'.($u==='kg'?'kg':'pc').'</td><td>&#8369;'.$p.'</td><td>&#8369;'.$t.'</td></tr>';
+    if(!isset($pTotals[$n])) {
+        $pTotals[$n] = ['quantity'=>0, 'revenue'=>0, 'unit'=>$u];
+    }    
+    $pTotals[$n]['quantity'] += $qty; 
+    $pTotals[$n]['revenue'] += ($qty * $itemPrice);
+    
+    if($u === 'kg') $tKg += $qty; else $tPcs += (int)$qty;
+}
             $fi .= '</table>';
         } else {
             $fi = htmlspecialchars($row['items']);
-        }
-        
+        }        
         $tS += $row['total']; 
         $tP += $row['paid']; 
         $tC += $row['change_due'];
@@ -409,7 +412,6 @@ if (isset($_POST['export'])) {
                 <td>' . $fi . '</td>
               </tr>';
     }
-    
         $kgDisplay = $tKg == floor($tKg) ? (int)$tKg : rtrim(rtrim(number_format($tKg, 3), '0'), '.');
     echo '<tr style="font-weight:bold;background:#f5f5f5;">
             <td colspan="5" style="text-align:right;">TOTALS:</td>
@@ -425,7 +427,6 @@ if (isset($_POST['export'])) {
     ob_end_flush(); 
     exit;
 }
-
 /* ─── PDF EXPORT ───────────────────────────────────────────────────────── */
 if (isset($_GET['export']) && in_array($_GET['export'],['pdf','pdf_all'])) {
     require(__DIR__ . '/../fpdf.php');
@@ -578,7 +579,6 @@ $breakdownTotals = [
     'overall_total' => 0.0
 ];
 $breakdownTransactions = [];
-
 // Build breakdown query with filters
 $bq = "SELECT * FROM transactions WHERE (status IS NULL OR status != 'voided')";
 $bp = []; $bt = '';
@@ -598,17 +598,14 @@ if ($hasExplicitFilter) {
     $bt .= 's';
 }
 $bq .= " ORDER BY id DESC";
-
 $stmtBreakdown = $conn->prepare($bq);
 if (!empty($bp)) $stmtBreakdown->bind_param($bt, ...$bp);
 $stmtBreakdown->execute();
 $resBreakdown = $stmtBreakdown->get_result();
-
 while($row=$resBreakdown->fetch_assoc()){
     $pm = $hasPaymentMethod ? trim($row['payment_method'] ?? 'Cash') : 'Cash';
     $total = (float)$row['total'];
     $pmLower = strtolower($pm);
-    
     $txnData = [
         'id' => $row['id'],
         'method' => $pm,
@@ -697,8 +694,7 @@ $key = $pid . '|' . $unit;
 if(!isset($productTotals[$key])) $productTotals[$key]=['name'=>$nm,'quantity'=>0,'revenue'=>0,'unit'=>$unit];
 $productTotals[$key]['quantity'] += $qty;
 $productTotals[$key]['revenue']  += ($qty * $price);
-            $productTotals[$nm]['quantity']+=$qty;
-            $productTotals[$nm]['revenue']+=($qty*$price);
+
             if(isset($item['measurement_type'])&&$item['measurement_type']==='kg') $totalKgSold+=(float)$qty;
             else $totalPiecesSold+=(int)$qty;
         }

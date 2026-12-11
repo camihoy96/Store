@@ -1,11 +1,14 @@
 <?php
-mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+$servername = "localhost";
+$username = "root";      // default in XAMPP
+$password = "";          // default is empty
+$dbname = "shop";
+$dbport = 3307;     // your database name
 
-$servername = "localhost";                
-$username   = "u381839678_SJE_app";
-$password   = "@SJEapp2026!";
-$dbname     = "u381839678_sje";
+$conn = new mysqli($servername, $username, $password, $dbname, $dbport);
 
-$conn = new mysqli($servername, $username, $password, $dbname);
-$conn->set_charset("utf8mb4");
+// Check connection
+if ($conn->connect_error) {
+    die("Connection failed: " . $conn->connect_error);
+}
 ?>

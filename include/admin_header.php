@@ -4,7 +4,7 @@
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
-
+define('BASE_URL', '/Store');
 require_once __DIR__ . '/../dbconn.php';
 if (!isset($_SESSION['loggedin']) || $_SESSION['user_type'] !== 'admin') {
     header("Location: /access_denied.php"); exit(); 
@@ -560,7 +560,7 @@ body {
   
   <div class="logo-pill">
     <?php if (!empty($logoPath) && file_exists(__DIR__ . '/../' . $logoPath)): ?>
-      <img src="/<?= htmlspecialchars($logoPath) ?>" alt="Logo" class="logo-img">
+      <img src="<?= BASE_URL ?>/<?= htmlspecialchars($logoPath) ?>" alt="Logo" class="logo-img">
     <?php endif; ?>
     <div class="logo-text">
       <span class="lp-name"><?= htmlspecialchars($businessName) ?></span>
@@ -582,37 +582,37 @@ body {
   
   <!-- Top Bar Icons -->
   <a class="tb-icon <?= $activePage === 'dashboard' ? 'active disabled' : '' ?>" 
-     href="/admin/Dashboard.php" title="Dashboard">
-    <img src="/image/icons/admin-panel.png" alt="Dashboard">
+     href="<?= BASE_URL ?>/admin/Dashboard.php" title="Dashboard">
+    <img src="<?= BASE_URL ?>/image/icons/admin-panel.png" alt="Dashboard">
   </a>
   <a class="tb-icon <?= $activePage === 'records' ? 'active disabled' : '' ?>" 
-     href="/record/record.php" title="Sales Inventory">
-    <img src="/image/icons/mail-attachment.png" alt="Records">
+     href="<?= BASE_URL ?>/record/record.php" title="Sales Inventory">
+    <img src="<?= BASE_URL ?>/image/icons/mail-attachment.png" alt="Records">
   </a>
   <a class="tb-icon <?= $activePage === 'users' ? 'active disabled' : '' ?>" 
-     href="/admin/user.php" title="User Management">
-    <img src="/image/icons/management.png" alt="Users">
+     href="<?= BASE_URL ?>/admin/user.php" title="User Management">
+    <img src="<?= BASE_URL ?>/image/icons/management.png" alt="Users">
   </a>
   <a class="tb-icon <?= $activePage === 'settings' ? 'active disabled' : '' ?>" 
-     href="/admin/settings.php" title="Settings">
-    <img src="/image/icons/gear.png" alt="Settings">
+     href="<?= BASE_URL ?>/admin/settings.php" title="Settings">
+    <img src="<?= BASE_URL ?>/image/icons/gear.png" alt="Settings">
   </a>
   <a class="tb-icon <?= $activePage === 'products' ? 'active disabled' : '' ?>" 
-     href="/product/product.php" title="Manage Products">
-    <img src="/image/icons/product-management.png" alt="Products">
+     href="<?= BASE_URL ?>/product/product.php" title="Manage Products">
+    <img src="<?= BASE_URL ?>/image/icons/product-management.png" alt="Products">
   </a>
   <a class="tb-icon <?= $activePage === 'reserve' ? 'active disabled' : '' ?>" 
-     href="/product/item_reserve.php" title="Reserve Items">
-    <img src="/image/icons/reserve.png" alt="Reserve Items">
+     href="<?= BASE_URL ?>/product/item_reserve.php" title="Reserve Items">
+    <img src="<?= BASE_URL ?>/image/icons/reserve.png" alt="Reserve Items">
   </a>
   <a class="tb-icon <?= $activePage === 'profile' ? 'active disabled' : '' ?>" 
-     href="/admin/prof.php" title="Profile">
-    <img src="/image/icons/man.png" alt="Profile">
+     href="<?= BASE_URL ?>/admin/prof.php" title="Profile">
+    <img src="<?= BASE_URL ?>/image/icons/man.png" alt="Profile">
     <?php if(isset($lowStockCount) && isset($expiringCount) && ($lowStockCount>0||$expiringCount>0)): ?><span class="notif-dot"></span><?php endif; ?>
   </a>
   
   <a class="tb-icon" href="#" onclick="event.preventDefault(); openLogoutModal();" title="Logout">
-    <img src="/image/icons/power.png" alt="Logout">
+    <img src="<?= BASE_URL ?>/image/icons/power.png" alt="Logout">
   </a>
 </div>
 
@@ -621,29 +621,29 @@ body {
   <div class="sb-section-label">Management</div>
   <button class="sb-group-btn" onclick="toggleSub(this)">
     <span class="sb-ico">
-      <img src="/image/icons/product-management.png" alt="Products">
+      <img src="<?= BASE_URL ?>/image/icons/product-management.png" alt="Products">
     </span>
     <span>Product Category</span>
     <span class="arrow">›</span>
   </button>
   <div class="sb-sub <?= ($activePage === 'products' || $activePage === 'reserve') ? 'open' : '' ?>">
-    <a href="/product/product.php" class="<?= $activePage === 'products' ? 'active disabled' : '' ?>">
-      <img src="/image/icons/mail-attachment.png" alt="Products"> Manage Items
+    <a href="<?= BASE_URL ?>/product/product.php" class="<?= $activePage === 'products' ? 'active disabled' : '' ?>">
+      <img src="<?= BASE_URL ?>/image/icons/mail-attachment.png" alt="Products"> Manage Items
     </a>
-    <a href="/product/item_reserve.php" class="<?= $activePage === 'reserve' ? 'active disabled' : '' ?>">
-      <img src="/image/icons/reserve.png" alt="Reserve Items"> Reserve Items
+    <a href="<?= BASE_URL ?>/product/item_reserve.php" class="<?= $activePage === 'reserve' ? 'active disabled' : '' ?>">
+      <img src="<?= BASE_URL ?>/image/icons/reserve.png" alt="Reserve Items"> Reserve Items
     </a>
   </div>
   <button class="sb-group-btn" onclick="toggleSub(this)">
     <span class="sb-ico">
-      <img src="/image/icons/mail-attachment.png" alt="Records">
+      <img src="<?= BASE_URL ?>/image/icons/mail-attachment.png" alt="Records">
     </span>
     <span>Sales Inventory</span>
     <span class="arrow">›</span>
   </button>
   <div class="sb-sub <?= $activePage === 'records' ? 'open' : '' ?>">
-    <a href="/record/record.php" class="<?= $activePage === 'records' ? 'active disabled' : '' ?>">
-      <img src="/image/icons/mail-attachment.png" alt="Records"> Manage Sales
+    <a href="<?= BASE_URL ?>/record/record.php" class="<?= $activePage === 'records' ? 'active disabled' : '' ?>">
+      <img src="<?= BASE_URL ?>/image/icons/mail-attachment.png" alt="Records"> Manage Sales
     </a>
   </div>
   <div class="sb-divider"></div>
@@ -651,35 +651,35 @@ body {
 
   <button class="sb-group-btn" onclick="toggleSub(this)">
     <span class="sb-ico">
-      <img src="/image/icons/management.png" alt="Users">
+      <img src="<?= BASE_URL ?>/image/icons/management.png" alt="Users">
     </span>
     <span>User Management</span>
     <span class="arrow">›</span>
   </button>
   <div class="sb-sub <?= $activePage === 'users' ? 'open' : '' ?>">
-    <a href="/admin/user.php" class="<?= $activePage === 'users' ? 'active disabled' : '' ?>">
-      <img src="/image/icons/management.png" alt="Users"> Manage Users
+    <a href="<?= BASE_URL ?>/admin/user.php" class="<?= $activePage === 'users' ? 'active disabled' : '' ?>">
+      <img src="<?= BASE_URL ?>/image/icons/management.png" alt="Users"> Manage Users
     </a>
   </div>
   
   <div class="sb-divider"></div>
   <button class="sb-group-btn" onclick="toggleSub(this)">
     <span class="sb-ico">
-      <img src="/image/icons/gear.png" alt="Settings">
+      <img src="<?= BASE_URL ?>/image/icons/gear.png" alt="Settings">
     </span>
     <span>Settings</span>
     <span class="arrow">›</span>
   </button>
   <div class="sb-sub <?= $activePage === 'settings' ? 'open' : '' ?>">
-    <a href="/admin/settings.php" class="<?= $activePage === 'settings' ? 'active disabled' : '' ?>">
-      <img src="/image/icons/gear.png" alt="Settings"> System Settings
+    <a href="<?= BASE_URL ?>/admin/settings.php" class="<?= $activePage === 'settings' ? 'active disabled' : '' ?>">
+      <img src="<?= BASE_URL ?>/image/icons/gear.png" alt="Settings"> System Settings
     </a>
   </div>
     <div class="sb-divider"></div>
   <div class="sb-section-label">Account</div>
   <div class="sb-sub open">
-    <a href="/admin/prof.php" class="<?= $activePage === 'profile' ? 'active disabled' : '' ?>">
-      <img src="/image/icons/man.png" alt="Profile"> My Profile 
+    <a href="<?= BASE_URL ?>/admin/prof.php" class="<?= $activePage === 'profile' ? 'active disabled' : '' ?>">
+      <img src="<?= BASE_URL ?>/image/icons/man.png" alt="Profile"> My Profile 
     </a>
   </div>
 </div>
@@ -756,7 +756,7 @@ function closeLogoutModal() {
 }
 
 function confirmLogout() {
-  window.location.href = '/record/logout.php';
+  window.location.href = '<?= BASE_URL ?>/record/logout.php';
 }
 
 // Close logout modal when clicking outside

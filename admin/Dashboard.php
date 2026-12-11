@@ -1100,4 +1100,4 @@ new Chart(document.getElementById('stockDonut'),{
 });
 </script>
 
-<?php require_once __DIR__ . '../include/admin_footer.php'; ?>
+<?php require_once __DIR__ . '/../include/admin_footer.php'; ?>

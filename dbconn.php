@@ -1,15 +1,14 @@
 <?php
-$host = "127.0.0.1";
-$username = "store_app";
-$password = "Store2026!";
-$database = "store";
-$port = 3310;
+$servername = "localhost";
+$username = "root";      // default in XAMPP
+$password = "";          // default is empty
+$dbname = "store";
+$dbport = 3307;     // your database name
 
-$conn = new mysqli($host, $username, $password, $database, $port);
-$conn->query("SET time_zone = '+08:00'");
+$conn = new mysqli($servername, $username, $password, $dbname, $dbport);
+
+// Check connection
 if ($conn->connect_error) {
-    die("Database connection failed: " . $conn->connect_error);
+    die("Connection failed: " . $conn->connect_error);
 }
-
-$conn->set_charset("utf8mb4");
 ?>
