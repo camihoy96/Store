@@ -11,7 +11,7 @@ header('Content-Type: application/json');
 
 // ─── Config ─────────────────────────────────────────────────────────────────
 $CLOUD_ENDPOINT = 'https://sjetrading.shop/cloud/send_changes.php';
-$CLOUD_API_KEY  = 'ce6d7ea92a3106b91db7cb46cc5946d80eac3cb3fc9fb869e20715117446b7ec';
+$CLOUD_API_KEY  = '';
 
 $DOWNLOADABLE = ['products', 'new_user', 'payment_methods'];
 
